@@ -12,7 +12,6 @@ import { ServiceDatePicker } from './service-date-picker';
 const ALL_SUBDISTRICTS = '';
 const ALL_ZONES = '';
 const NO_ZONE = 'none';
-const ALL_RIGHTS = '';
 
 export function PharmacyCandidateList() {
   const [date, setDate] = useState(() => bangkokDateString(new Date()));
@@ -22,7 +21,7 @@ export function PharmacyCandidateList() {
   const [query, setQuery] = useState('');
   const [subdistrictFilter, setSubdistrictFilter] = useState(ALL_SUBDISTRICTS);
   const [zoneFilter, setZoneFilter] = useState(ALL_ZONES);
-  const [rightFilter, setRightFilter] = useState(ALL_RIGHTS);
+  const [rightFilter, setRightFilter] = useState<ReadonlySet<string>>(() => new Set());
 
   const loadCandidates = useCallback(async (on: string) => {
     setMessage('กำลังโหลดรายการจาก HOSxP');
