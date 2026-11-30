@@ -44,3 +44,35 @@ export function insuranceLabel(right: { code: string | null; name: string | null
   if (right.code) return `สิทธิ ${right.code}`;
   return insuranceGroupLabels.unknown;
 }
+
+// A filter on insurance right: '' for every right, "group:uc" for a whole scheme, "code:10" for one HOSxP right.
+export type InsuranceItem = { group: InsuranceGroup; code: string | null; name: string | null };
+
+export function matchesInsuranceFilter(filter: string, item: InsuranceItem): boolean {
+  if (filter === '') return true;
+  if (filter.startsWith('group:')) return item.group === filter.slice(6);
+  if (filter.startsWith('code:')) return item.code === filter.slice(5);
+  return true;
+}
+
+// The schemes present, each with its HOSxP rights and how many items have each, most common first.
+export function insuranceFilterOptions(items: InsuranceItem[]) {
+  const groups = new Map<InsuranceGroup, { count: number; rights: Map<string, { code: string; name: string; count: number }> }>();
+  for (const item of items) {
+    const group = groups.get(item.group) ?? { count: 0, rights: new Map() };
+    groups.set(item.group, group);
+    group.count += 1;
+    if (item.code) {
+      const right = group.rights.get(item.code) ?? { code: item.code, name: insuranceLabel(item), count: 0 };
+      group.rights.set(item.code, right);
+      right.count += 1;
+    }
+  }
+  return insuranceGroups.filter((group) => groups.has(group)).map((group) => {
+    const entry = groups.get(group) as { count: number; rights: Map<string, { code: string; name: string; count: number }> };
+    return {
+      group, label: insuranceGroupLabels[group], count: entry.count,
+      rights: [...entry.rights.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name, 'th')),
+    };
+  });
+}

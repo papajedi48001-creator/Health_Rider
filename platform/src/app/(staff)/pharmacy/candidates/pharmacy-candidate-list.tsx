@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { InsuranceChip } from '@/brand/insurance-chip';
-import { insuranceGroupLabels, insuranceGroups } from '@/domain/delivery/insurance-right';
+import { InsuranceRightSelect } from '@/brand/insurance-right-select';
+import { matchesInsuranceFilter } from '@/domain/delivery/insurance-right';
 import type { ZonedCandidate } from '@/hos/types';
 import { callApi } from '@/lib/api-client';
 import { bangkokDateString } from '@/lib/time';
@@ -116,10 +117,9 @@ export function PharmacyCandidateList() {
 
   // A day can hold 100–200 visits, so pharmacy narrows the list by zone and by HN, name or address words.
   const terms = query.trim().split(/\s+/).filter(Boolean);
-  const rights = new Map<string, number>();
-  for (const candidate of inSubdistrict) rights.set(candidate.insuranceGroup, (rights.get(candidate.insuranceGroup) ?? 0) + 1);
+  const insuranceOf = (candidate: ZonedCandidate) => ({ group: candidate.insuranceGroup, code: candidate.pttype, name: candidate.pttypeName });
   const shown = inSubdistrict.filter((candidate) => {
-    if (rightFilter !== ALL_RIGHTS && candidate.insuranceGroup !== rightFilter) return false;
+    if (!matchesInsuranceFilter(rightFilter, insuranceOf(candidate))) return false;
     if (zoneFilter === NO_ZONE ? candidate.zone !== null : zoneFilter !== ALL_ZONES && candidate.zone?.id !== zoneFilter) return false;
     const haystack = `${candidate.hn} ${candidate.patientName} ${candidate.deliveryAddress} ${candidate.pttypeName ?? ''}`;
     return terms.every((term) => haystack.includes(term));
@@ -150,15 +150,7 @@ export function PharmacyCandidateList() {
             {zoneless > 0 && <option value={NO_ZONE}>ยังไม่มีโซน ({zoneless} ราย)</option>}
           </select>
         </label>
-        <label>
-          สิทธิการรักษา
-          <select value={rightFilter} onChange={(event) => setRightFilter(event.target.value)}>
-            <option value={ALL_RIGHTS}>ทุกสิทธิ ({inSubdistrict.length} ราย)</option>
-            {insuranceGroups.filter((group) => rights.has(group)).map((group) => (
-              <option key={group} value={group}>{insuranceGroupLabels[group]} ({rights.get(group)} ราย)</option>
-            ))}
-          </select>
-        </label>
+        <InsuranceRightSelect items={inSubdistrict.map(insuranceOf)} value={rightFilter} onChange={setRightFilter} />
         <label>
           ค้นหา HN / ชื่อ / ที่อยู่
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
