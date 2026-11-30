@@ -26,25 +26,28 @@ function presets(now = new Date()): Array<{ label: string; range: Range }> {
 }
 
 // Loads one report for a date range; starts on the current month like the API's default.
-export function useReport<T>(endpoint: string) {
+// Extra filters (such as an insurance right) join the query string; an empty value is left out.
+export function useReport<T>(endpoint: string, filters: Record<string, string> = {}) {
   const [range, setRange] = useState<Range>(() => presets()[2].range);
+  const extra = Object.entries(filters).filter(([, value]) => value !== '');
+  const filterKey = JSON.stringify(extra);
   const [data, setData] = useState<T | null>(null);
   const [message, setMessage] = useState('กำลังโหลดรายงาน');
 
   const load = useCallback(async () => {
     setMessage('กำลังโหลดรายงาน');
-    const result = await callApi<T>(`${endpoint}?${new URLSearchParams(range)}`);
+    const result = await callApi<T>(`${endpoint}?${new URLSearchParams({ ...range, ...Object.fromEntries(JSON.parse(filterKey) as Array<[string, string]>) })}`);
     if (!result.ok) {
       setData(null);
       return setMessage(result.message);
     }
     setData(result.data);
     setMessage('');
-  }, [endpoint, range]);
+  }, [endpoint, range, filterKey]);
 
   useEffect(() => { void load(); }, [load]);
 
-  return { range, setRange, data, message, csvHref: withBasePath(`${endpoint}?${new URLSearchParams({ ...range, format: 'csv' })}`) };
+  return { range, setRange, data, message, csvHref: withBasePath(`${endpoint}?${new URLSearchParams({ ...range, ...Object.fromEntries(extra), format: 'csv' })}`) };
 }
 
 export function ReportFilters({ range, onChange, csvHref }: { range: Range; onChange: (range: Range) => void; csvHref: string }) {

@@ -1,4 +1,4 @@
-import type { HosCandidate, HosPatient, HosVillage, HosVisitDay } from '@/hos/types';
+import type { HosCandidate, HosPatient, HosPttype, HosVillage, HosVisitDay } from '@/hos/types';
 
 export type HosCandidateRepository = {
   eligibleFor(on: Date): Promise<HosCandidate[]>;
@@ -10,4 +10,8 @@ export type HosCandidateRepository = {
   villageNames(): Promise<Map<string, string>>;
   // The รพ.สต. (hosp_sname) of each village in hosp_moo_control, keyed the same way; empty when it cannot be read.
   villageHealthCenters(): Promise<Map<string, string>>;
+  // Insurance right names (pttype table) keyed by pttype code; empty when they cannot be read.
+  pttypes(): Promise<Map<string, HosPttype>>;
+  // The insurance right (ovst.pttype) of each visit found, keyed by visit number.
+  visitPttypes(visitNumbers: string[]): Promise<Map<string, string>>;
 };

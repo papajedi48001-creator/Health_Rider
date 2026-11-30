@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionFromRequest } from '@/auth/current-session';
 import { requireRole } from '@/auth/require-role';
+import { backfillInsuranceRights } from '@/domain/delivery/backfill-insurance-right';
 import { refreshJobsFromHos } from '@/domain/delivery/refresh-from-hos';
+import { insuranceGroupParam } from '@/domain/delivery/insurance-right';
 import { getHosCandidateRepository } from '@/hos/mysql-candidate-repository';
 import { hosVillageHealthCenters, zoneHealthCenterName } from '@/hos/village-health-centers';
 import { db } from '@/lib/db';
@@ -21,11 +23,14 @@ const recentDays = 14;
 export async function GET(request: NextRequest) {
   return handleRoute(async () => {
     const user = requireRole(await getSessionFromRequest(request), 'pharmacy', 'admin');
+    // Jobs confirmed before rights were kept get theirs from HOSxP; HOSxP being down never blocks the board.
+    await backfillInsuranceRights(getHosCandidateRepository, db);
     const requests = await db.deliveryRequest.findMany({
       where: { cancelledAt: null, createdAt: { gte: new Date(Date.now() - recentDays * 24 * 60 * 60 * 1000) } },
       orderBy: { createdAt: 'asc' },
       select: {
         id: true, hosVisitNumber: true, hn: true, patientName: true, telephone: true, deliveryAddress: true, deliveryVersion: true, createdAt: true,
+        insuranceGroup: true, pttype: true, pttypeName: true,
         deliveryZone: { select: { id: true, displayName: true, subdistrictCode: true, subdistrictName: true, villageCode: true, healthCenter: { select: { name: true } } } },
         attempts: { orderBy: { createdAt: 'desc' }, select: { id: true, status: true, failureReason: true, failedAt: true, riderId: true } },
       },
@@ -35,7 +40,8 @@ export async function GET(request: NextRequest) {
     const [refreshed, healthCenters] = await Promise.all([refreshJobsFromHos(getHosCandidateRepository, db), hosVillageHealthCenters()]);
     const rows = requests.map((item) => ({
       id: item.id, visitNumber: item.hosVisitNumber, hn: item.hn, patientName: refreshed.get(item.id)?.patientName ?? item.patientName, deliveryAddress: refreshed.get(item.id)?.deliveryAddress ?? item.deliveryAddress,
-      telephone: item.telephone, deliveryVersion: item.deliveryVersion, zone: zoneWithHealthCenter(item.deliveryZone, healthCenters), createdAt: item.createdAt, latestAttempt: item.attempts[0] ? { id: item.attempts[0].id, status: item.attempts[0].status, failureReason: item.attempts[0].failureReason, failedAt: item.attempts[0].failedAt } : null,
+      telephone: item.telephone, deliveryVersion: item.deliveryVersion,
+      insurance: { group: insuranceGroupParam(item.insuranceGroup) ?? 'unknown', code: item.pttype, name: item.pttypeName }, zone: zoneWithHealthCenter(item.deliveryZone, healthCenters), createdAt: item.createdAt, latestAttempt: item.attempts[0] ? { id: item.attempts[0].id, status: item.attempts[0].status, failureReason: item.attempts[0].failureReason, failedAt: item.attempts[0].failedAt } : null,
       // A job no rider has ever had can be deleted; one with delivery history keeps it.
       deletable: item.attempts.every((attempt) => attempt.status === 'prepared' && attempt.riderId === null),
     }));

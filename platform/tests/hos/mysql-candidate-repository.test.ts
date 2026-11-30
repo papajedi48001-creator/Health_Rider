@@ -33,8 +33,41 @@ test('maps a legacy HOSxP row into a read-only candidate DTO', async () => {
       subdistrictCode: '470907',
       subdistrictName: 'ต.ปลาโหล',
       villageCode: '01',
+      pttype: null,
+      pttypeName: null,
+      insuranceGroup: 'unknown',
     },
   ]);
+});
+
+test('reads the visit insurance right and names it from the pttype table', async () => {
+  const execute = vi.fn(async (sql: string): Promise<[unknown, ...unknown[]]> => {
+    if (sql.includes('FROM pttype')) return [[{ pttype: '10', name: 'UC ในเขต (ท)', hipdata_code: 'UCS' }, { pttype: 'A7', name: Buffer.from('ประกันสังคม ในเครือข่าย'), hipdata_code: null }]];
+    if (sql.includes('hosp_moo_control')) return [[]];
+    return [[
+      { visit_number: 'VN1', hn: 'HN1', patient_name: 'ก', patient_age: 60, telephone: null, house_number: '1', subdistrict_code: '470907', subdistrict_name: null, village_code: '1', pttype: '10' },
+      { visit_number: 'VN2', hn: 'HN2', patient_name: 'ข', patient_age: 60, telephone: null, house_number: '1', subdistrict_code: '470907', subdistrict_name: null, village_code: '1', pttype: 'A7' },
+      { visit_number: 'VN3', hn: 'HN3', patient_name: 'ค', patient_age: 60, telephone: null, house_number: '1', subdistrict_code: '470907', subdistrict_name: null, village_code: '1', pttype: 'ZZ' },
+    ]];
+  });
+  const repository = new MysqlHosCandidateRepository({ execute }, ['100001']);
+  const candidates = await repository.eligibleFor(new Date('2026-10-01T00:00:00.000Z'));
+  expect(candidates.map(({ pttype, pttypeName, insuranceGroup }) => ({ pttype, pttypeName, insuranceGroup }))).toEqual([
+    { pttype: '10', pttypeName: 'UC ในเขต (ท)', insuranceGroup: 'uc' },
+    { pttype: 'A7', pttypeName: 'ประกันสังคม ในเครือข่าย', insuranceGroup: 'sss' },
+    { pttype: 'ZZ', pttypeName: null, insuranceGroup: 'other' },
+  ]);
+  expect(String(execute.mock.calls[0]?.[0])).toContain('LEFT JOIN ovst AS v ON v.vn = o.vn');
+});
+
+test('names rights without hipdata_code on installs that lack the column', async () => {
+  const execute = vi.fn(async (sql: string): Promise<[unknown, ...unknown[]]> => {
+    if (sql.includes('hipdata_code')) throw new Error("Unknown column 'hipdata_code'");
+    if (sql.includes('FROM pttype')) return [[{ pttype: '11', name: 'ข้าราชการ เบิกจ่ายตรง' }]];
+    return [[]];
+  });
+  const names = await new MysqlHosCandidateRepository({ execute }, ['100001']).pttypes();
+  expect(names.get('11')).toEqual({ name: 'ข้าราชการ เบิกจ่ายตรง', schemeCode: null });
 });
 
 test('queries HOSxP with the Thai visit date', async () => {

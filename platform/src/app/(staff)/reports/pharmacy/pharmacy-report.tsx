@@ -1,5 +1,8 @@
 'use client';
 
+import { useState } from 'react';
+import { InsuranceChip } from '@/brand/insurance-chip';
+import type { InsuranceGroup } from '@/domain/delivery/insurance-right';
 import { FailureReasons, NoActivity, percent, ReportFilters, ReportSection, StatTile, thaiDate, useReport } from '@/reports/report-kit';
 
 type Counts = { confirmed: number; delivered: number; failed: number; returned: number };
@@ -9,10 +12,45 @@ type PharmacyReportData = {
   bySubdistrict: Array<Counts & { subdistrictCode: string; subdistrictName: string | null }>;
   failureReasons: Array<{ reason: string; count: number }>;
   backlog: { prepared: number; claimed: number; in_transit: number; return_required: number; sync_review: number };
+  right: InsuranceGroup | null;
+  byInsuranceGroup: Array<Counts & { group: InsuranceGroup; label: string; share: number | null; successRate: number | null }>;
+  byInsuranceRight: Array<Counts & { pttype: string | null; name: string; group: InsuranceGroup; share: number | null }>;
 };
 
+// One card per insurance scheme over every right; pressing a card (or a button below) narrows the whole report to it.
+function InsuranceSummary({ data, right, onChange }: { data: PharmacyReportData; right: InsuranceGroup | null; onChange: (right: InsuranceGroup | null) => void }) {
+  const total = data.byInsuranceGroup.reduce((sum, row) => sum + row.confirmed, 0);
+  if (data.byInsuranceGroup.length === 0) return <p className="muted">ยังไม่มีผู้ป่วยในช่วงวันที่นี้</p>;
+  return (
+    <>
+      <div className="ins-cards">
+        {data.byInsuranceGroup.map((row) => (
+          <button key={row.group} type="button" className={`ins-card ins-${row.group}`} aria-pressed={right === row.group}
+            onClick={() => onChange(right === row.group ? null : row.group)}>
+            <InsuranceChip group={row.group} short />
+            <strong>{row.confirmed}</strong>
+            <span className="muted">{percent(row.share)} ของทั้งหมด · ส่งสำเร็จ {percent(row.successRate)}</span>
+            <span className="ins-bar" aria-hidden="true"><i style={{ width: `${row.share ?? 0}%` }} /></span>
+          </button>
+        ))}
+      </div>
+      <div className="ins-filter" role="group" aria-label="กรองรายงานตามสิทธิ">
+        <span className="ins-filter-label">กรองทั้งรายงานตามสิทธิ</span>
+        <button type="button" className={`btn btn-secondary btn-small${right === null ? ' is-active' : ''}`} onClick={() => onChange(null)}>ทุกสิทธิ ({total})</button>
+        {data.byInsuranceGroup.map((row) => (
+          <button key={row.group} type="button" className={`btn btn-secondary btn-small${right === row.group ? ' is-active' : ''}`} onClick={() => onChange(row.group)}>
+            {row.label} ({row.confirmed})
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function PharmacyReport() {
-  const { range, setRange, data, message, csvHref } = useReport<PharmacyReportData>('/api/reports/pharmacy');
+  const [right, setRight] = useState<InsuranceGroup | null>(null);
+  const { range, setRange, data, message, csvHref } = useReport<PharmacyReportData>('/api/reports/pharmacy', { right: right ?? '' });
+  const rightLabel = right && data?.byInsuranceGroup.find((row) => row.group === right)?.label;
   const active = data && data.totals.confirmed + data.totals.delivered + data.totals.failed + data.totals.returned > 0;
 
   return (
@@ -21,6 +59,10 @@ export function PharmacyReport() {
       <p aria-live="polite">{message}</p>
       {data && (
         <>
+          <ReportSection title="สรุปตามสิทธิการรักษา">
+            <InsuranceSummary data={data} right={right} onChange={setRight} />
+          </ReportSection>
+          {rightLabel && <p className="report-right-note" aria-live="polite">ตัวเลขด้านล่างนับเฉพาะสิทธิ {rightLabel}</p>}
           <ReportSection title="งานค้างตอนนี้">
             <div className="stat-row">
               <StatTile icon="package" value={data.backlog.prepared} label="เตรียมพัสดุแล้ว รอไรเดอร์" tone="info" />
@@ -68,6 +110,23 @@ export function PharmacyReport() {
                         <td className="num">{row.delivered}</td>
                         <td className="num">{row.failed}</td>
                         <td className="num">{row.returned}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </ReportSection>
+              <ReportSection title="แยกตามสิทธิการรักษา">
+                <table>
+                  <thead><tr><th>สิทธิ</th><th className="num">ยืนยันจาก HOSxP</th><th className="num">ส่งสำเร็จ</th><th className="num">ส่งไม่สำเร็จ</th><th className="num">รับยาคืน</th><th className="num">สัดส่วน</th></tr></thead>
+                  <tbody>
+                    {data.byInsuranceRight.filter((row) => !right || row.group === right).map((row) => (
+                      <tr key={row.pttype ?? `group-${row.group}`}>
+                        <td><InsuranceChip group={row.group} code={row.pttype} name={row.name} />{row.pttype && <span className="muted"> รหัส {row.pttype}</span>}</td>
+                        <td className="num">{row.confirmed}</td>
+                        <td className={`num${row.delivered ? ' outcome-delivered' : ''}`}>{row.delivered}</td>
+                        <td className={`num${row.failed ? ' outcome-failed' : ''}`}>{row.failed}</td>
+                        <td className="num">{row.returned}</td>
+                        <td className="num">{percent(row.share)}</td>
                       </tr>
                     ))}
                   </tbody>
