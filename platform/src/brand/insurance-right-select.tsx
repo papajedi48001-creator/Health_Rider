@@ -47,7 +47,7 @@ export function InsuranceRightSelect({ items, value, onChange }: { items: Insura
     <div className="date-picker right-picker" ref={wrapper}>
       <span id={labelId} className="date-picker-label">สิทธิการรักษา</span>
       <button type="button" className="date-picker-trigger" aria-haspopup="dialog" aria-expanded={open} aria-labelledby={labelId} aria-describedby={`${labelId}-value`} onClick={() => setOpen(!open)}>
-        <span id={`${labelId}-value`} className="right-picker-summary">{summary}</span>
+        <span id={`${labelId}-value`} className="right-picker-summary" title={summary}>{summary}</span>
         <Icon name="chevron" size={16} />
       </button>
       {open && (
