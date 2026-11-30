@@ -13,7 +13,8 @@ import { Icon } from '@/brand/icons';
 import { failureReasonLabels, formatThaiDateTime, shortCode } from '@/lib/labels';
 import { isLateReturn } from '@/lib/time';
 import { InsuranceChip } from '@/brand/insurance-chip';
-import { insuranceGroupLabels, insuranceGroups, type InsuranceGroup } from '@/domain/delivery/insurance-right';
+import { InsuranceRightSelect } from '@/brand/insurance-right-select';
+import { matchesInsuranceFilter, type InsuranceGroup } from '@/domain/delivery/insurance-right';
 
 type Zone = { id: string; displayName: string; subdistrictCode: string; subdistrictName: string | null; villageCode: string; healthCenterName?: string | null };
 type Row = {
@@ -148,9 +149,9 @@ export function PharmacyPackageBoard({ view }: { view: BoardView }) {
   const terms = query.trim().split(/\s+/).filter(Boolean);
   const emptyText = (none: string) => (terms.length > 0 ? 'ไม่พบคนไข้ที่ตรงกับคำค้นหา' : none);
   const rightOf = (row: Row): InsuranceGroup => row.insurance?.group ?? 'unknown';
-  const rights = new Set(allRows.map(rightOf));
-  const inZone = allRows.filter((row) => (!subdistrictFilter || row.zone.subdistrictCode === subdistrictFilter) && (!zoneFilter || row.zone.id === zoneFilter)
-    && (!rightFilter || rightOf(row) === rightFilter));
+  const insuranceOf = (row: Row) => ({ group: rightOf(row), code: row.insurance?.code ?? null, name: row.insurance?.name ?? null });
+  const inPlace = allRows.filter((row) => (!subdistrictFilter || row.zone.subdistrictCode === subdistrictFilter) && (!zoneFilter || row.zone.id === zoneFilter));
+  const inZone = inPlace.filter((row) => matchesInsuranceFilter(rightFilter, insuranceOf(row)));
   const rightChip = (row: Row) => <InsuranceChip group={rightOf(row)} code={row.insurance?.code ?? null} name={row.insurance?.name ?? null} />;
   const shown = inZone.filter((row) => terms.every((term) => `${row.hn} ${row.patientName}`.includes(term)));
   // No QR goes out for a village no รพ.สต. looks after; the server refuses it too. Reprinting a QR already issued is still fine.
@@ -268,15 +269,7 @@ export function PharmacyPackageBoard({ view }: { view: BoardView }) {
               ))}
             </select>
           </label>
-          <label>
-            สิทธิการรักษา
-            <select value={rightFilter} onChange={(event) => setRightFilter(event.target.value)}>
-              <option value="">ทุกสิทธิ</option>
-              {insuranceGroups.filter((group) => rights.has(group)).map((group) => (
-                <option key={group} value={group}>{insuranceGroupLabels[group]}</option>
-              ))}
-            </select>
-          </label>
+          <InsuranceRightSelect items={inPlace.map(insuranceOf)} value={rightFilter} onChange={setRightFilter} />
           <label>
             ค้นหา HN / ชื่อคนไข้
             <input type="search" list="package-patients" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)} />
