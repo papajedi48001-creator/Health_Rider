@@ -1249,7 +1249,9 @@ body:has(.fb-fab-rider) .scroll-jump { bottom: calc(64px + 32px + 64px + env(saf
 
 /* The insurance-right filter: a select-like button that opens a tick list of schemes and their HOSxP rights. */
 .right-picker .date-picker-trigger svg { transform: rotate(90deg); flex-shrink: 0; }
-.right-picker-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.right-picker .date-picker-trigger { min-width: 0; overflow: hidden; }
+/* A long right name is cut with an ellipsis instead of widening the box over the next filter; the full text is in the title. */
+.right-picker-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .right-picker-popover { width: 420px; left: auto; right: 0; max-height: min(70vh, 520px); overflow-y: auto; padding: 8px 4px; }
 .right-picker-group { margin: 0; padding: 4px 0 0; border: 0; border-top: 1px solid var(--line); }
 .right-picker-row { display: flex; align-items: center; gap: 10px; margin: 0; padding: 6px 12px; font-weight: 400; font-size: 0.95rem; cursor: pointer; border-radius: 8px; }
