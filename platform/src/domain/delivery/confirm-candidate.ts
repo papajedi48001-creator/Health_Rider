@@ -16,6 +16,9 @@ export type ConfirmedDeliveryRequest = {
   deliveryZoneId: string;
   rateSatang: number | null;
   rateEffectiveFrom: Date | null;
+  pttype: string | null;
+  pttypeName: string | null;
+  insuranceGroup: string;
   createdById: string;
 };
 
@@ -54,6 +57,9 @@ export async function confirmCandidate(
     deliveryZoneId: zone.id,
     rateSatang: rate?.rateSatang ?? null,
     rateEffectiveFrom: rate?.rateEffectiveFrom ?? null,
+    pttype: candidate.pttype,
+    pttypeName: candidate.pttypeName,
+    insuranceGroup: candidate.insuranceGroup,
     createdById: actor.id,
   });
 }

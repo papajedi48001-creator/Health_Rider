@@ -1,5 +1,8 @@
 import { bangkokDateString, startOfBangkokDay } from '@/lib/time';
 import { shortCode } from '@/lib/labels';
+import { insuranceGroupLabels, insuranceGroupParam, insuranceGroups, insuranceLabel, type InsuranceGroup } from '@/domain/delivery/insurance-right';
+
+export { insuranceGroupParam };
 
 // Keeps one report bounded to about a quarter, enough for a monthly or quarterly summary.
 export const maxReportDays = 92;
@@ -47,14 +50,66 @@ function tallyReasons(reasons: Array<string | null>) {
 
 type Zone = { subdistrictCode: string; subdistrictName: string | null; displayName: string };
 
+// The job's insurance right; jobs saved before rights were kept have none and count as "unknown".
+type Insured = { insuranceGroup?: string | null; pttype?: string | null; pttypeName?: string | null };
+
 export type PharmacyInput = {
-  requests: Array<{ createdAt: Date; deliveryZone: Zone }>;
-  attempts: Array<{ deliveredAt: Date | null; failedAt: Date | null; returnedAt: Date | null; failureReason: string | null; deliveryRequest: { deliveryZone: Zone } }>;
+  requests: Array<{ createdAt: Date; deliveryZone: Zone } & Insured>;
+  attempts: Array<{ deliveredAt: Date | null; failedAt: Date | null; returnedAt: Date | null; failureReason: string | null; deliveryRequest: { deliveryZone: Zone } & Insured }>;
   backlog: Record<'prepared' | 'claimed' | 'in_transit' | 'return_required' | 'sync_review', number>;
 };
 
-// Pharmacy's view: how many patients were confirmed, how their medicine ended up, and where.
-export function summarizePharmacy(range: ReportRange, input: PharmacyInput) {
+type Counts = { confirmed: number; delivered: number; failed: number; returned: number };
+
+function groupOf(job: Insured): InsuranceGroup {
+  return insuranceGroupParam(job.insuranceGroup ?? null) ?? 'unknown';
+}
+
+// Confirmations and outcomes per insurance scheme (for the summary cards) and per HOSxP right (for the table).
+// Always over every right, so the cards still show the other rights while the report is filtered to one.
+export function summarizeInsurance(range: ReportRange, input: Pick<PharmacyInput, 'requests' | 'attempts'>) {
+  const empty = (): Counts => ({ confirmed: 0, delivered: 0, failed: 0, returned: 0 });
+  const groups = new Map<InsuranceGroup, Counts>();
+  const rights = new Map<string, Counts & { pttype: string | null; name: string; group: InsuranceGroup }>();
+  const count = (key: keyof Counts, job: Insured) => {
+    const group = groupOf(job);
+    const groupRow = groups.get(group) ?? empty();
+    groups.set(group, groupRow);
+    groupRow[key] += 1;
+    const pttype = job.pttype ?? null;
+    const rightKey = pttype ?? `group:${group}`;
+    const rightRow = rights.get(rightKey) ?? { ...empty(), pttype, name: insuranceLabel({ code: pttype, name: job.pttypeName ?? null }), group };
+    rights.set(rightKey, rightRow);
+    rightRow[key] += 1;
+  };
+  for (const request of input.requests) if (inRange(range, request.createdAt)) count('confirmed', request);
+  for (const attempt of input.attempts) {
+    if (inRange(range, attempt.deliveredAt)) count('delivered', attempt.deliveryRequest);
+    if (inRange(range, attempt.failedAt)) count('failed', attempt.deliveryRequest);
+    if (inRange(range, attempt.returnedAt)) count('returned', attempt.deliveryRequest);
+  }
+  const confirmed = [...groups.values()].reduce((sum, row) => sum + row.confirmed, 0);
+  const share = (value: number) => (confirmed === 0 ? null : Math.round((value / confirmed) * 100));
+  return {
+    byInsuranceGroup: insuranceGroups.filter((group) => groups.has(group)).map((group) => {
+      const row = groups.get(group) as Counts;
+      return { group, label: insuranceGroupLabels[group], ...row, share: share(row.confirmed), successRate: rate(row.delivered, row.failed) };
+    }),
+    byInsuranceRight: [...rights.values()]
+      .sort((left, right) => insuranceGroups.indexOf(left.group) - insuranceGroups.indexOf(right.group) || right.confirmed - left.confirmed || left.name.localeCompare(right.name))
+      .map((row) => ({ ...row, share: share(row.confirmed) })),
+  };
+}
+
+// Pharmacy's view: how many patients were confirmed, how their medicine ended up, and where. With a right given,
+// everything but the insurance summary counts only jobs of that right.
+export function summarizePharmacy(range: ReportRange, all: PharmacyInput, right: InsuranceGroup | null = null) {
+  const insurance = summarizeInsurance(range, all);
+  const input = right === null ? all : {
+    ...all,
+    requests: all.requests.filter((request) => groupOf(request) === right),
+    attempts: all.attempts.filter((attempt) => groupOf(attempt.deliveryRequest) === right),
+  };
   const days = new Map(daysOf(range).map((date) => [date, { date, confirmed: 0, delivered: 0, failed: 0, returned: 0 }]));
   const subdistricts = new Map<string, { subdistrictCode: string; subdistrictName: string | null; confirmed: number; delivered: number; failed: number; returned: number }>();
   const subdistrict = (zone: Zone) => {
@@ -89,6 +144,8 @@ export function summarizePharmacy(range: ReportRange, input: PharmacyInput) {
     byDay: [...days.values()],
     failureReasons: tallyReasons(failedReasons),
     backlog: input.backlog,
+    right,
+    ...insurance,
   };
 }
 

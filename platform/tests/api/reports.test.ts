@@ -5,6 +5,7 @@ const { attemptFindMany, requestFindMany, rateFindMany, groupBy, currentSession 
   attemptFindMany: vi.fn(), requestFindMany: vi.fn(), rateFindMany: vi.fn(), groupBy: vi.fn(), currentSession: vi.fn(),
 }));
 vi.mock('@/auth/current-session', () => ({ getSessionFromRequest: currentSession }));
+vi.mock('@/domain/delivery/backfill-insurance-right', () => ({ backfillInsuranceRights: vi.fn(async () => 0) }));
 vi.mock('@/lib/db', () => ({ db: { deliveryAttempt: { findMany: attemptFindMany, groupBy }, deliveryRequest: { findMany: requestFindMany }, serviceRate: { findMany: rateFindMany } } }));
 
 const as = (role: string) => currentSession.mockResolvedValue({ id: `${role}-1`, role, displayName: role });
@@ -43,6 +44,33 @@ test('the pharmacy report counts confirmations, outcomes and open work', async (
   const body = await (await GET(get('/api/reports/pharmacy?from=2026-10-01&to=2026-10-01'))).json();
   expect(body.totals).toEqual({ confirmed: 1, delivered: 1, failed: 0, returned: 0, successRate: 100 });
   expect(body.backlog).toEqual({ prepared: 4, claimed: 0, in_transit: 0, return_required: 0, sync_review: 0 });
+});
+
+test('the pharmacy report summarises by insurance right and filters to one right', async () => {
+  as('pharmacy');
+  requestFindMany.mockResolvedValue([
+    { createdAt: new Date('2026-10-01T03:00:00Z'), deliveryZone: zone, insuranceGroup: 'uc', pttype: '10', pttypeName: 'UC ในเขต' },
+    { createdAt: new Date('2026-10-01T03:00:00Z'), deliveryZone: zone, insuranceGroup: 'ofc', pttype: '11', pttypeName: 'ข้าราชการ' },
+    { createdAt: new Date('2026-10-01T03:00:00Z'), deliveryZone: zone, insuranceGroup: 'unknown', pttype: null, pttypeName: null },
+  ]);
+  attemptFindMany.mockResolvedValue([
+    { deliveredAt: new Date('2026-10-01T04:40:00Z'), failedAt: null, returnedAt: null, failureReason: null, deliveryRequest: { deliveryZone: zone, insuranceGroup: 'uc', pttype: '10', pttypeName: 'UC ในเขต' } },
+  ]);
+  const { GET } = await import('@/app/api/reports/pharmacy/route');
+  const all = await (await GET(get('/api/reports/pharmacy?from=2026-10-01&to=2026-10-01'))).json();
+  expect(all.byInsuranceGroup.map((row: { group: string; confirmed: number; delivered: number; share: number }) => [row.group, row.confirmed, row.delivered, row.share]))
+    .toEqual([['uc', 1, 1, 33], ['ofc', 1, 0, 33], ['unknown', 1, 0, 33]]);
+  expect(all.byInsuranceRight.map((row: { pttype: string | null; name: string }) => [row.pttype, row.name]))
+    .toEqual([['10', 'UC ในเขต'], ['11', 'ข้าราชการ'], [null, 'ไม่ทราบสิทธิ']]);
+
+  const uc = await (await GET(get('/api/reports/pharmacy?from=2026-10-01&to=2026-10-01&right=uc'))).json();
+  expect(uc.totals).toMatchObject({ confirmed: 1, delivered: 1 });
+  expect(uc.byInsuranceGroup).toHaveLength(3);
+  expect(groupBy).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ deliveryRequest: { insuranceGroup: 'uc' } }) }));
+
+  const csv = await (await GET(get('/api/reports/pharmacy?from=2026-10-01&to=2026-10-01&format=csv'))).text();
+  expect(csv).toContain('10,UC ในเขต,UC บัตรทอง,1,1,0,0,33');
+  expect((await GET(get('/api/reports/pharmacy?right=nope'))).status).toBe(422);
 });
 
 test('the fee report downloads as a CSV of baht amounts without patient details', async () => {

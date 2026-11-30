@@ -10,6 +10,7 @@ const candidate = {
   deliveryAddress: 'บ้านทดสอบ หมู่ 1',
   subdistrictCode: '470907', subdistrictName: null,
   villageCode: '01',
+  pttype: '10', pttypeName: 'UC ในเขต', insuranceGroup: 'uc' as const,
 };
 
 test('creates a delivery request for the matched delivery zone without monetary data', async () => {
@@ -24,7 +25,7 @@ test('creates a delivery request for the matched delivery zone without monetary 
   });
 
   expect(created).toHaveLength(1);
-  expect(result).toMatchObject({ hn: 'HN-TEST-001', deliveryZoneId: 'zone-1', createdById: 'pharmacy-1' });
+  expect(result).toMatchObject({ hn: 'HN-TEST-001', deliveryZoneId: 'zone-1', createdById: 'pharmacy-1', pttype: '10', pttypeName: 'UC ในเขต', insuranceGroup: 'uc' });
   expect(result).not.toHaveProperty('rateSatangSnapshot');
   expect(result).not.toHaveProperty('rateEffectiveOn');
 });

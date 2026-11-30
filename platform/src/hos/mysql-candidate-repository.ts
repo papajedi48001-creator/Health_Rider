@@ -4,7 +4,8 @@ import { db } from '@/lib/db';
 import { bangkokDateString } from '@/lib/time';
 import type { HosCandidateRepository } from '@/hos/candidate-repository';
 import { villageKey, withVillageName } from '@/domain/delivery/village-address';
-import type { HosCandidate, HosCandidateRow, HosPatient, HosPatientRow, HosVillage, HosVillageRow, HosVisitDay, HosVisitDayRow } from '@/hos/types';
+import { insuranceGroupOf } from '@/domain/delivery/insurance-right';
+import type { HosCandidate, HosCandidateRow, HosPatient, HosPttype, HosPatientRow, HosVillage, HosVillageRow, HosVisitDay, HosVisitDayRow } from '@/hos/types';
 
 type ReadOnlyConnection = {
   execute(sql: string, values?: unknown): Promise<[unknown, ...unknown[]]>;
@@ -31,9 +32,11 @@ function candidateQuery(itemCodeCount: number): string {
     ${patientNameSql} AS patient_name,
     TIMESTAMPDIFF(YEAR, p.birthday, o.vstdate) AS patient_age,
     COALESCE(NULLIF(p.mobile_phone_number, ''), NULLIF(p.hometel, ''), NULLIF(p.informtel, '')) AS telephone,
-    ${registeredAddressSql}
+    ${registeredAddressSql},
+    v.pttype AS pttype
   FROM opitemrece AS o
   INNER JOIN patient AS p ON p.hn = o.hn
+  LEFT JOIN ovst AS v ON v.vn = o.vn
   LEFT JOIN thaiaddress AS t ON t.addressid = CONCAT(p.chwpart, p.amppart, p.tmbpart)
   WHERE o.icode IN (${itemCodePlaceholders}) AND o.vstdate = ?
 `;
@@ -71,6 +74,8 @@ function visitDayQuery(itemCodeCount: number): string {
 const villageCacheMs = 10 * 60_000;
 let villageCache: { at: number; names: Map<string, string> } | null = null;
 
+let pttypeCache: { at: number; names: Map<string, HosPttype>; ttl: number } | null = null;
+
 let healthCenterCache: { at: number; names: Map<string, string>; ttl: number } | null = null;
 // A failed read is not retried on every page load, so a HOSxP outage does not slow the package board each time.
 const healthCenterRetryMs = 60_000;
@@ -78,6 +83,7 @@ const healthCenterRetryMs = 60_000;
 export function clearVillageNameCache() {
   villageCache = null;
   healthCenterCache = null;
+  pttypeCache = null;
 }
 
 // One row per visit even when several eligible items were dispensed in it.
@@ -98,10 +104,53 @@ export class MysqlHosCandidateRepository implements HosCandidateRepository {
     ]);
 
     const villages = await this.villageNames();
-    return (rows as HosCandidateRow[]).map(mapCandidate).map((candidate) => ({
-      ...candidate,
-      deliveryAddress: withVillageName(candidate.deliveryAddress, villages.get(villageKey(candidate.subdistrictCode, candidate.villageCode))),
-    }));
+    const pttypes = await this.pttypes();
+    return (rows as HosCandidateRow[]).map(mapCandidate).map((candidate) => {
+      const pttype = candidate.pttype ? pttypes.get(candidate.pttype) : undefined;
+      const pttypeName = pttype?.name || null;
+      return {
+        ...candidate,
+        deliveryAddress: withVillageName(candidate.deliveryAddress, villages.get(villageKey(candidate.subdistrictCode, candidate.villageCode))),
+        pttypeName,
+        insuranceGroup: insuranceGroupOf(candidate.pttype, pttypeName, pttype?.schemeCode ?? null),
+      };
+    });
+  }
+
+  // Names of the insurance rights (pttype) keyed by code. hipdata_code is not in every install, so a failed read
+  // retries without it; a failed read of the table leaves rights unnamed rather than failing the page.
+  async pttypes(): Promise<Map<string, HosPttype>> {
+    if (pttypeCache && Date.now() - pttypeCache.at < pttypeCache.ttl) return pttypeCache.names;
+    type Row = { pttype: string | number | null; name: string | Buffer | null; hipdata_code?: string | Buffer | null };
+    const read = async (sql: string) => {
+      const [rows] = await this.connection.execute(sql, []);
+      return new Map((rows as Row[])
+        .map((row) => [String(row.pttype ?? '').trim(), { name: decodeLegacyText(row.name), schemeCode: blankToNull(decodeLegacyText(row.hipdata_code ?? null)) }] as const)
+        .filter(([code]) => code !== ''));
+    };
+    try {
+      let names: Map<string, HosPttype>;
+      try {
+        names = await read('SELECT pttype, name, hipdata_code FROM pttype');
+      } catch {
+        names = await read('SELECT pttype, name FROM pttype');
+      }
+      pttypeCache = { at: Date.now(), names, ttl: villageCacheMs };
+    } catch (error) {
+      console.warn('HOSxP pttype names unavailable:', error instanceof Error ? error.message : error);
+      pttypeCache = { at: Date.now(), names: new Map(), ttl: healthCenterRetryMs };
+    }
+    return pttypeCache.names;
+  }
+
+  // The insurance right (ovst.pttype) of each visit found, keyed by visit number.
+  async visitPttypes(visitNumbers: string[]): Promise<Map<string, string>> {
+    if (visitNumbers.length === 0) return new Map();
+    const placeholders = visitNumbers.map(() => '?').join(', ');
+    const [rows] = await this.connection.execute(`SELECT vn, pttype FROM ovst WHERE vn IN (${placeholders})`, visitNumbers);
+    return new Map((rows as Array<{ vn: string | number; pttype: string | number | null }>)
+      .map((row) => [String(row.vn), String(row.pttype ?? '').trim()] as const)
+      .filter(([, pttype]) => pttype !== ''));
   }
 
   // hosp_moo_control is not in every HOSxP install; without it addresses simply go without village names.
@@ -270,6 +319,8 @@ const requiredTables: Record<string, string> = {
   patient: 'hn, pname, fname, lname, addrpart, moopart, chwpart, amppart, tmbpart',
   thaiaddress: 'addressid, full_name',
   hosp_moo_control: 'chwpart, amppart, tmbpart, moo, banname',
+  ovst: 'vn, pttype',
+  pttype: 'pttype, name',
 };
 
 // Checks a HOSxP connection the way the app uses it: can log in, read the tables it needs, and find the item codes.
@@ -328,6 +379,9 @@ function mapCandidate(row: HosCandidateRow): HosCandidate {
     subdistrictCode: String(row.subdistrict_code ?? '').trim(),
     subdistrictName: blankToNull(decodeLegacyText(row.subdistrict_name)),
     villageCode: normaliseVillageCode(row.village_code),
+    pttype: blankToNull(String(row.pttype ?? '').trim()),
+    pttypeName: null,
+    insuranceGroup: 'unknown',
   };
 }
 

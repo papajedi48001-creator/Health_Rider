@@ -12,10 +12,13 @@ import { EmptyState } from '@/brand/empty-state';
 import { Icon } from '@/brand/icons';
 import { failureReasonLabels, formatThaiDateTime, shortCode } from '@/lib/labels';
 import { isLateReturn } from '@/lib/time';
+import { InsuranceChip } from '@/brand/insurance-chip';
+import { insuranceGroupLabels, insuranceGroups, type InsuranceGroup } from '@/domain/delivery/insurance-right';
 
 type Zone = { id: string; displayName: string; subdistrictCode: string; subdistrictName: string | null; villageCode: string; healthCenterName?: string | null };
 type Row = {
   id: string; visitNumber: string | null; hn: string; patientName: string; telephone?: string | null; deliveryAddress: string; deliveryVersion?: number; zone: Zone;
+  insurance?: { group: InsuranceGroup; code: string | null; name: string | null };
   // No rider has ever had this job, so pharmacy may delete it.
   deletable?: boolean;
   latestAttempt: { id: string; status: DeliveryAttemptStatus; failureReason: string | null; failedAt: string | null } | null;
@@ -53,6 +56,7 @@ export function PharmacyPackageBoard({ view }: { view: BoardView }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [subdistrictFilter, setSubdistrictFilter] = useState('');
   const [zoneFilter, setZoneFilter] = useState('');
+  const [rightFilter, setRightFilter] = useState('');
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ job: EditableJob; mode: 'edit' | 'delete' | 'cancel' } | null>(null);
 
@@ -143,7 +147,11 @@ export function PharmacyPackageBoard({ view }: { view: BoardView }) {
   // Every queue has a search box: pharmacy looks up the patient in hand by HN or name words.
   const terms = query.trim().split(/\s+/).filter(Boolean);
   const emptyText = (none: string) => (terms.length > 0 ? 'ไม่พบคนไข้ที่ตรงกับคำค้นหา' : none);
-  const inZone = allRows.filter((row) => (!subdistrictFilter || row.zone.subdistrictCode === subdistrictFilter) && (!zoneFilter || row.zone.id === zoneFilter));
+  const rightOf = (row: Row): InsuranceGroup => row.insurance?.group ?? 'unknown';
+  const rights = new Set(allRows.map(rightOf));
+  const inZone = allRows.filter((row) => (!subdistrictFilter || row.zone.subdistrictCode === subdistrictFilter) && (!zoneFilter || row.zone.id === zoneFilter)
+    && (!rightFilter || rightOf(row) === rightFilter));
+  const rightChip = (row: Row) => <InsuranceChip group={rightOf(row)} code={row.insurance?.code ?? null} name={row.insurance?.name ?? null} />;
   const shown = inZone.filter((row) => terms.every((term) => `${row.hn} ${row.patientName}`.includes(term)));
   // No QR goes out for a village no รพ.สต. looks after; the server refuses it too. Reprinting a QR already issued is still fine.
   const blocked = (row: Row) => view !== 'returns' && !row.zone.healthCenterName;
@@ -261,6 +269,15 @@ export function PharmacyPackageBoard({ view }: { view: BoardView }) {
             </select>
           </label>
           <label>
+            สิทธิการรักษา
+            <select value={rightFilter} onChange={(event) => setRightFilter(event.target.value)}>
+              <option value="">ทุกสิทธิ</option>
+              {insuranceGroups.filter((group) => rights.has(group)).map((group) => (
+                <option key={group} value={group}>{insuranceGroupLabels[group]}</option>
+              ))}
+            </select>
+          </label>
+          <label>
             ค้นหา HN / ชื่อคนไข้
             <input type="search" list="package-patients" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)} />
           </label>
@@ -283,7 +300,7 @@ export function PharmacyPackageBoard({ view }: { view: BoardView }) {
               {shown.map((row) => (
                 <li key={row.id} className={blocked(row) ? 'row-blocked' : undefined}>
                   {pick(row)}
-                  <p><strong>{row.patientName}</strong> · HN {row.hn} · {row.zone.displayName} {healthCenterTag(row)}</p>
+                  <p><strong>{row.patientName}</strong> {rightChip(row)} · HN {row.hn} · {row.zone.displayName} {healthCenterTag(row)}</p>
                   {row.latestAttempt?.status === 'returned' && <p>ส่งใหม่หลังรับยาคืนแล้ว {info(row)}</p>}
                   <div className="row-actions">
                     {blocked(row) ? blockedActions(row) : (
@@ -314,7 +331,7 @@ export function PharmacyPackageBoard({ view }: { view: BoardView }) {
               {shown.map((row) => row.latestAttempt && (
                 <li key={row.id} className={blocked(row) ? 'row-blocked' : undefined}>
                   {pick(row)}
-                  <p><strong>{row.patientName}</strong> · พัสดุ {shortCode(row.latestAttempt.id)} · {row.zone.displayName} {healthCenterTag(row)}</p>
+                  <p><strong>{row.patientName}</strong> {rightChip(row)} · พัสดุ {shortCode(row.latestAttempt.id)} · {row.zone.displayName} {healthCenterTag(row)}</p>
                   <div className="row-actions">
                     <button type="button" className="btn-reprint" disabled={busy !== null} onClick={() => void reprint([row])} aria-label={`พิมพ์ซ้ำ ${row.patientName}`}>
                       พิมพ์ซ้ำ
@@ -341,7 +358,7 @@ export function PharmacyPackageBoard({ view }: { view: BoardView }) {
             <ul>
               {shown.map((row) => row.latestAttempt && (
                 <li key={row.id}>
-                  <p><strong>{row.patientName}</strong> · พัสดุ {shortCode(row.latestAttempt.id)} {info(row)}</p>
+                  <p><strong>{row.patientName}</strong> {rightChip(row)} · พัสดุ {shortCode(row.latestAttempt.id)} {info(row)}</p>
                   <p>เหตุผล: {failureReasonLabels[row.latestAttempt.failureReason as keyof typeof failureReasonLabels] ?? '-'} · {formatThaiDateTime(row.latestAttempt.failedAt)}
                     {isLateReturn(row.latestAttempt.failedAt) && <> <span className="chip chip-warning">คืนช้ากว่ากำหนด</span></>}</p>
                   <button type="button" disabled={busy === row.latestAttempt.id} onClick={() => void run(row.latestAttempt!.id, `/api/pharmacy/attempts/${row.latestAttempt!.id}/return`, {}, 'รับยาคืนแล้ว เตรียมพัสดุใหม่ได้เมื่อพร้อมส่งอีกครั้ง')}>

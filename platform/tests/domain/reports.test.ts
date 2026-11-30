@@ -38,6 +38,9 @@ test('pharmacy summary counts confirmations and outcomes by subdistrict and Bang
   ]);
   expect(summary.failureReasons).toEqual([{ reason: 'address_not_found', count: 1 }]);
   expect(summary.backlog).toEqual({ prepared: 3, claimed: 1, in_transit: 2, return_required: 1, sync_review: 0 });
+  expect(summary.byInsuranceGroup).toEqual([
+    { group: 'unknown', label: 'ไม่ทราบสิทธิ', confirmed: 2, delivered: 1, failed: 1, returned: 2, share: 100, successRate: 50 },
+  ]);
 });
 
 const riderOne = { id: 'R1', displayName: 'ไรเดอร์หนึ่ง', riderProfile: { riderCode: 'R-01', employmentCategory: 'internal' } };
