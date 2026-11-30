@@ -21,7 +21,7 @@ test('a visit without a right is unknown', () => {
   expect(insuranceGroupOf(null, null, null)).toBe('unknown');
 });
 
-test('filters by a whole scheme or by one HOSxP right, and lists rights under their scheme', async () => {
+test('filters by any ticked HOSxP rights and lists rights under their scheme', async () => {
   const { insuranceFilterOptions, matchesInsuranceFilter } = await import('@/domain/delivery/insurance-right');
   const items = [
     { group: 'uc' as const, code: '10', name: 'UC ในเขต' },
@@ -30,12 +30,14 @@ test('filters by a whole scheme or by one HOSxP right, and lists rights under th
     { group: 'ofc' as const, code: '11', name: 'ข้าราชการ' },
     { group: 'unknown' as const, code: null, name: null },
   ];
-  expect(items.filter((item) => matchesInsuranceFilter('group:uc', item))).toHaveLength(3);
-  expect(items.filter((item) => matchesInsuranceFilter('code:89', item))).toHaveLength(2);
-  expect(items.filter((item) => matchesInsuranceFilter('', item))).toHaveLength(5);
+  const count = (keys: string[]) => items.filter((item) => matchesInsuranceFilter(new Set(keys), item)).length;
+  expect(count([])).toBe(5);
+  expect(count(['89'])).toBe(2);
+  expect(count(['89', '11'])).toBe(3);
+  expect(count(['group:unknown'])).toBe(1);
   expect(insuranceFilterOptions(items)).toEqual([
-    { group: 'uc', label: 'UC บัตรทอง', count: 3, rights: [{ code: '89', name: 'UC ผู้สูงอายุ', count: 2 }, { code: '10', name: 'UC ในเขต', count: 1 }] },
-    { group: 'ofc', label: 'ข้าราชการ', count: 1, rights: [{ code: '11', name: 'ข้าราชการ', count: 1 }] },
-    { group: 'unknown', label: 'ไม่ทราบสิทธิ', count: 1, rights: [] },
+    { group: 'uc', label: 'UC บัตรทอง', count: 3, rights: [{ key: '89', name: 'UC ผู้สูงอายุ', count: 2 }, { key: '10', name: 'UC ในเขต', count: 1 }] },
+    { group: 'ofc', label: 'ข้าราชการ', count: 1, rights: [{ key: '11', name: 'ข้าราชการ', count: 1 }] },
+    { group: 'unknown', label: 'ไม่ทราบสิทธิ', count: 1, rights: [{ key: 'group:unknown', name: 'ไม่ทราบสิทธิ', count: 1 }] },
   ]);
 });

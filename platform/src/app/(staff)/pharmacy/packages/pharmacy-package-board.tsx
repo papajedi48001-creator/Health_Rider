@@ -57,7 +57,7 @@ export function PharmacyPackageBoard({ view }: { view: BoardView }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [subdistrictFilter, setSubdistrictFilter] = useState('');
   const [zoneFilter, setZoneFilter] = useState('');
-  const [rightFilter, setRightFilter] = useState('');
+  const [rightFilter, setRightFilter] = useState<ReadonlySet<string>>(() => new Set());
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ job: EditableJob; mode: 'edit' | 'delete' | 'cancel' } | null>(null);
 
