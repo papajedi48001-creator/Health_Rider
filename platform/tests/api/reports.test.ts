@@ -27,8 +27,9 @@ test('each report is limited to the roles it serves', async () => {
   const pharmacy = (await import('@/app/api/reports/pharmacy/route')).GET;
   const delivery = (await import('@/app/api/reports/delivery/route')).GET;
   const fees = (await import('@/app/api/reports/fees/route')).GET;
-  const allowed: Record<string, string[]> = { pharmacy: ['pharmacy', 'admin'], delivery: ['pharmacy', 'coordinator', 'admin'], fees: ['admin'] };
-  const routes = { pharmacy, delivery, fees };
+  const district = (await import('@/app/api/reports/district/route')).GET;
+  const allowed: Record<string, string[]> = { pharmacy: ['pharmacy', 'admin'], delivery: ['pharmacy', 'coordinator', 'admin'], fees: ['admin'], district: ['pharmacy', 'admin'] };
+  const routes = { pharmacy, delivery, fees, district };
   for (const role of ['pharmacy', 'coordinator', 'admin', 'rider', 'auditor']) {
     as(role);
     for (const [name, route] of Object.entries(routes)) {
@@ -125,4 +126,31 @@ test('a coordinator opens one rider’s jobs in the range, latest first, twenty 
   expect((await GET(get('/api/reports/delivery/rider?riderId=R1'))).status).toBe(404);
   as('rider');
   expect((await GET(get('/api/reports/delivery/rider?riderId=R1'))).status).toBe(403);
+});
+
+test('the district report bills each health centre and lists every delivered job', async () => {
+  as('pharmacy');
+  const request = (name: string, hn: string, healthCenter: { name: string; hospcode: string | null } | null, rateSatang: number | null) => ({
+    createdAt: new Date('2026-10-02T02:47:19Z'), hn, patientName: name, hosVisitNumber: `VN-${hn}`, rateSatang, insuranceGroup: 'uc', pttype: '10', pttypeName: 'UC ในเขต',
+    deliveryZone: { ...zone, healthCenter },
+  });
+  attemptFindMany.mockResolvedValueOnce([
+    { id: 'ATTEMPT0AAAA1', deliveredAt: new Date('2026-10-02T05:00:00Z'), rider, deliveryRequest: request('ไพสาร บูระพา', '600072296', { name: 'รพ.สต.ปลาโหล', hospcode: '03813' }, 4000) },
+    { id: 'ATTEMPT0BBBB2', deliveredAt: new Date('2026-10-02T06:00:00Z'), rider, deliveryRequest: request('ตุ่น ธุรารัตน์', '480037373', null, null) },
+  ]);
+  rateFindMany.mockResolvedValueOnce([{ subdistrictCode: '440801', deliveryZoneId: null, rateSatang: 3500, effectiveFrom: new Date('2026-09-01T00:00:00Z'), createdAt: new Date() }]);
+  const { GET } = await import('@/app/api/reports/district/route');
+  const body = await (await GET(get('/api/reports/district?from=2026-10-01&to=2026-10-31'))).json();
+  expect(body.period).toBe('ประจำเดือน ตุลาคม 2569');
+  expect(body.totals).toMatchObject({ deliveries: 2, totalSatang: 7500, unpriced: 0 });
+  expect(body.byHealthCenter.map((row: { name: string; hospcode: string | null; deliveries: number; totalSatang: number }) => [row.name, row.hospcode, row.deliveries, row.totalSatang]))
+    .toEqual([['รพ.สต.ปลาโหล', '03813', 1, 4000], ['ไม่ระบุ รพ.สต.', null, 1, 3500]]);
+  expect(body.byHealthCenter[0].lines[0]).toMatchObject({ patientName: 'ไพสาร บูระพา', orderedAt: '02/10/2569 09:47:19', deliveryCode: '0AAAA1', visitNumber: 'VN-600072296', hn: '600072296', rider: 'ไรเดอร์หนึ่ง', insurance: 'UC ในเขต' });
+
+  attemptFindMany.mockResolvedValueOnce([
+    { id: 'ATTEMPT0AAAA1', deliveredAt: new Date('2026-10-02T05:00:00Z'), rider, deliveryRequest: request('ไพสาร บูระพา', '600072296', { name: 'รพ.สต.ปลาโหล', hospcode: '03813' }, 4000) },
+  ]);
+  const csv = await (await GET(get('/api/reports/district?from=2026-10-01&to=2026-10-31&format=csv'))).text();
+  expect(csv).toContain('1,รพ.สต.ปลาโหล,03813,1,1,40.00,0');
+  expect(csv).toContain('รพ.สต.ปลาโหล,1,ไพสาร บูระพา,02/10/2569 09:47:19,0AAAA1,VN-600072296,600072296,ไรเดอร์หนึ่ง,40.00,UC ในเขต,UC บัตรทอง');
 });

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { parseReportRange, summarizeDeliveries, summarizeFees, summarizePharmacy, toCsv } from '@/domain/reports/reports';
+import { parseReportRange, reportPeriodLabel, summarizeDeliveries, summarizeFees, summarizePharmacy, toCsv } from '@/domain/reports/reports';
 
 const zoneA = { subdistrictCode: '440801', subdistrictName: 'ตำบลเอ', displayName: 'หมู่ 1' };
 const zoneB = { subdistrictCode: '440802', subdistrictName: null, displayName: 'หมู่ 2' };
@@ -89,4 +89,11 @@ test('CSV opens in Excel with Thai text and quoted commas', () => {
 test('stops spreadsheet formulas typed into names from running when the CSV is opened', () => {
   expect(toCsv(['ชื่อ'], [['=HYPERLINK("http://evil")'], ['+1'], ['-2'], ['@SUM(A1)'], [-5]]))
     .toBe('﻿ชื่อ\r\n"\'=HYPERLINK(""http://evil"")"\r\n\'+1\r\n\'-2\r\n\'@SUM(A1)\r\n-5\r\n');
+});
+
+test('names a whole month as the billing sheet does and any other range by its dates', () => {
+  expect(reportPeriodLabel('2026-10-01', '2026-10-31')).toBe('ประจำเดือน ตุลาคม 2569');
+  expect(reportPeriodLabel('2026-02-01', '2026-02-28')).toBe('ประจำเดือน กุมภาพันธ์ 2569');
+  expect(reportPeriodLabel('2026-10-01', '2026-10-15')).toBe('ระหว่างวันที่ 1 ต.ค. 2569 ถึง 15 ต.ค. 2569');
+  expect(reportPeriodLabel('2026-10-05', '2026-10-05')).toBe('ประจำวันที่ 5 ต.ค. 2569');
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { callApi } from '@/lib/api-client';
 import { failureReasonLabels } from '@/lib/labels';
 import { bangkokDateString } from '@/lib/time';
@@ -34,9 +34,14 @@ export function useReport<T>(endpoint: string, filters: Record<string, string> =
   const [data, setData] = useState<T | null>(null);
   const [message, setMessage] = useState('กำลังโหลดรายงาน');
 
+  const latest = useRef(0);
+
+  // Only the latest request is shown, so a slow answer for an earlier range never replaces the one picked since.
   const load = useCallback(async () => {
+    const call = ++latest.current;
     setMessage('กำลังโหลดรายงาน');
     const result = await callApi<T>(`${endpoint}?${new URLSearchParams({ ...range, ...Object.fromEntries(JSON.parse(filterKey) as Array<[string, string]>) })}`);
+    if (call !== latest.current) return;
     if (!result.ok) {
       setData(null);
       return setMessage(result.message);
@@ -50,7 +55,7 @@ export function useReport<T>(endpoint: string, filters: Record<string, string> =
   return { range, setRange, data, message, csvHref: withBasePath(`${endpoint}?${new URLSearchParams({ ...range, ...Object.fromEntries(extra), format: 'csv' })}`) };
 }
 
-export function ReportFilters({ range, onChange, csvHref }: { range: Range; onChange: (range: Range) => void; csvHref: string }) {
+export function ReportFilters({ range, onChange, csvHref, actions }: { range: Range; onChange: (range: Range) => void; csvHref: string; actions?: ReactNode }) {
   return (
     <form aria-label="ช่วงวันที่ของรายงาน" className="filter-bar report-filters" onSubmit={(event) => event.preventDefault()}>
       <ThaiDatePicker label="ตั้งแต่วันที่" value={range.from} max={range.to} onChange={(from) => onChange({ ...range, from })} />
@@ -61,6 +66,7 @@ export function ReportFilters({ range, onChange, csvHref }: { range: Range; onCh
             {preset.label}
           </button>
         ))}
+        {actions}
         <a className="btn btn-primary btn-small" href={csvHref} download><Icon name="download" size={18} /> ดาวน์โหลด CSV</a>
       </div>
     </form>

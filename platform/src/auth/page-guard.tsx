@@ -27,6 +27,7 @@ const navigation: Array<{ group: string; href: string; label: string; icon: Icon
   { group: 'การจัดส่ง', href: '/operations/exceptions', label: 'งานที่ต้องตรวจสอบ', icon: 'alert', roles: ['pharmacy', 'coordinator', 'admin'] },
   { group: 'การจัดส่ง', href: '/audit', label: 'ประวัติการตรวจสอบ', icon: 'shield', roles: ['auditor', 'admin'] },
   { group: 'รายงาน', href: '/reports/pharmacy', label: 'รายงานเภสัชกรรม', icon: 'chart', roles: ['pharmacy', 'admin'] },
+  { group: 'รายงาน', href: '/reports/district', label: 'รายงานภาพรวมอำเภอ', icon: 'chart', roles: ['pharmacy', 'admin'] },
   { group: 'รายงาน', href: '/reports/delivery', label: 'รายงานการจัดส่ง', icon: 'chart', roles: ['pharmacy', 'coordinator', 'admin'] },
   { group: 'รายงาน', href: '/reports/history', label: 'ค้นหาประวัติการส่ง', icon: 'history', roles: ['pharmacy', 'coordinator', 'admin'] },
   { group: 'รายงาน', href: '/reports/fees', label: 'ค่าบริการไรเดอร์', icon: 'coins', roles: ['admin'] },

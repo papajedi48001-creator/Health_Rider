@@ -298,3 +298,91 @@ export function csvResponse(name: string, range: ReportRange, body: string): Res
     },
   });
 }
+
+const thaiMonthNames = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+const thaiShortMonthNames = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+function thaiDay(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return `${day} ${thaiShortMonthNames[month - 1]} ${year + 543}`;
+}
+
+// "ประจำเดือน ตุลาคม 2569" when the range is one whole calendar month, otherwise the two dates.
+export function reportPeriodLabel(from: string, to: string): string {
+  const [year, month] = from.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (from.endsWith('-01') && to === `${from.slice(0, 8)}${String(lastDay).padStart(2, '0')}`) return `ประจำเดือน ${thaiMonthNames[month - 1]} ${year + 543}`;
+  return from === to ? `ประจำวันที่ ${thaiDay(from)}` : `ระหว่างวันที่ ${thaiDay(from)} ถึง ${thaiDay(to)}`;
+}
+
+// "02/10/2569 09:47:19" in Bangkok time, the order date as the billing sheet prints it.
+export function thaiDateTime(value: Date): string {
+  const local = new Date(value.getTime() + 7 * 60 * 60 * 1000).toISOString();
+  return `${local.slice(8, 10)}/${local.slice(5, 7)}/${Number(local.slice(0, 4)) + 543} ${local.slice(11, 19)}`;
+}
+
+type HealthCenterRef = { name: string; hospcode: string | null } | null;
+
+export type DistrictInput = Array<{
+  id: string; deliveredAt: Date | null; rider: Rider | null;
+  deliveryRequest: Insured & {
+    createdAt: Date; hn: string; patientName: string; hosVisitNumber: string | null; rateSatang: number | null;
+    deliveryZone: Zone & { healthCenter?: HealthCenterRef };
+  };
+}>;
+
+export const noHealthCenterName = 'ไม่ระบุ รพ.สต.';
+
+// The district overview handed to the finance office: delivered jobs per health centre (รพ.สต.) with the billed
+// price, then every job as a line. A zone with no health centre set is listed last as "ไม่ระบุ รพ.สต.".
+export function summarizeDistrict(attempts: DistrictInput) {
+  const delivered = attempts
+    .filter((attempt): attempt is DistrictInput[number] & { deliveredAt: Date } => attempt.deliveredAt !== null)
+    .sort((left, right) => left.deliveryRequest.createdAt.getTime() - right.deliveryRequest.createdAt.getTime() || left.deliveredAt.getTime() - right.deliveredAt.getTime());
+  type Line = ReturnType<typeof lineOf>;
+  const lineOf = (attempt: (typeof delivered)[number]) => ({
+    patientName: attempt.deliveryRequest.patientName,
+    orderedAt: thaiDateTime(attempt.deliveryRequest.createdAt),
+    deliveredAt: thaiDateTime(attempt.deliveredAt),
+    deliveryCode: shortCode(attempt.id),
+    visitNumber: attempt.deliveryRequest.hosVisitNumber,
+    hn: attempt.deliveryRequest.hn,
+    rider: attempt.rider?.displayName ?? null,
+    rateSatang: attempt.deliveryRequest.rateSatang,
+    insurance: insuranceLabel({ code: attempt.deliveryRequest.pttype ?? null, name: attempt.deliveryRequest.pttypeName ?? null }),
+    insuranceGroup: groupOf(attempt.deliveryRequest),
+    subdistrict: attempt.deliveryRequest.deliveryZone.subdistrictName ?? attempt.deliveryRequest.deliveryZone.subdistrictCode,
+  });
+  type Centre = { name: string; hospcode: string | null; deliveries: number; totalSatang: number; unpriced: number; byGroup: Partial<Record<InsuranceGroup, number>>; lines: Line[] };
+  const centres = new Map<string, Centre>();
+  const totals = { deliveries: 0, totalSatang: 0, unpriced: 0, byGroup: {} as Partial<Record<InsuranceGroup, number>> };
+
+  for (const attempt of delivered) {
+    const centre = attempt.deliveryRequest.deliveryZone.healthCenter ?? null;
+    const key = centre?.name ?? '';
+    const row = centres.get(key) ?? { name: centre?.name ?? noHealthCenterName, hospcode: centre?.hospcode ?? null, deliveries: 0, totalSatang: 0, unpriced: 0, byGroup: {}, lines: [] };
+    centres.set(key, row);
+    const line = lineOf(attempt);
+    row.lines.push(line);
+    row.deliveries += 1;
+    totals.deliveries += 1;
+    row.byGroup[line.insuranceGroup] = (row.byGroup[line.insuranceGroup] ?? 0) + 1;
+    totals.byGroup[line.insuranceGroup] = (totals.byGroup[line.insuranceGroup] ?? 0) + 1;
+    if (line.rateSatang === null) {
+      row.unpriced += 1;
+      totals.unpriced += 1;
+    } else {
+      row.totalSatang += line.rateSatang;
+      totals.totalSatang += line.rateSatang;
+    }
+  }
+
+  return {
+    totals,
+    // The schemes that appear, in the usual order, so the summary shows one count column for each.
+    groups: insuranceGroups.filter((group) => totals.byGroup[group]).map((group) => ({ group, label: insuranceGroupLabels[group] })),
+    byHealthCenter: [...centres.entries()]
+      .sort(([left], [right]) => (left === '' ? 1 : 0) - (right === '' ? 1 : 0) || left.localeCompare(right, 'th'))
+      .map(([, row]) => row),
+  };
+}
