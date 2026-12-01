@@ -1267,3 +1267,42 @@ body:has(.fb-fab-rider) .scroll-jump { bottom: calc(64px + 32px + 64px + env(saf
 @media (max-width: 640px) {
   .right-picker-popover { left: 0; right: 0; width: auto; max-width: none; }
 }
+
+/* District overview: a paper-like sheet on screen; printing (or saving as PDF) shows only the sheet,
+   the summary by health centre on the first page and the per-job detail starting on a new page. */
+.preset-row .btn-primary + .btn-primary { margin-left: 0; }
+.print-sheet { padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-surface); }
+.print-sheet section { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.sheet-head { text-align: center; margin: 0 0 16px; }
+.sheet-head h2 { margin: 0; font-size: 1.25rem; }
+.sheet-head p { margin: 2px 0; font-weight: 600; }
+.sheet-head small, .sheet-centre h4 small { color: var(--muted); font-weight: 400; }
+.print-sheet h3 { font-size: 1.05rem; margin: 0 0 8px; }
+.print-sheet h4 { font-size: 0.98rem; margin: 18px 0 6px; }
+.print-sheet table { box-shadow: none; border: 1px solid var(--line); }
+.print-sheet th, .print-sheet td { padding: 6px 10px; }
+.sheet-lines td { white-space: nowrap; font-size: 0.9rem; }
+.sheet-lines code { font-size: 0.88rem; }
+.sheet-signatures { display: flex; justify-content: space-around; flex-wrap: wrap; gap: 16px; margin: 48px 0 8px; }
+.sheet-detail { margin-top: 32px; }
+@media print {
+  @page { size: A4; margin: 10mm 8mm; }
+  body:has(.print-sheet) { background: #fff; }
+  body:has(.print-sheet) .staff-app { display: block; background: none; }
+  body:has(.print-sheet) :is(.staff-sidebar, .fb-fab, .fb-popover, .scroll-jump) { display: none !important; }
+  body:has(.print-sheet) .staff-content main { padding: 0; }
+  body:has(.print-sheet) .staff-content main > :not(.district-report),
+  .district-report > :not(.print-sheet) { display: none !important; }
+  .print-sheet { padding: 0; border: 0; border-radius: 0; color: #000; font-size: 9pt; }
+  .print-sheet table { display: table; overflow: visible; border-color: #999; }
+  .print-sheet th { color: #000; background: #eee; font-size: 8.5pt; }
+  .print-sheet th, .print-sheet td { padding: 3px 5px; border-color: #bbb; }
+  .print-sheet thead { display: table-header-group; }
+  .print-sheet tr { break-inside: avoid; }
+  .print-sheet tbody tr:hover td { background: none; }
+  .sheet-lines td { font-size: 8pt; }
+  .print-sheet td small { font-size: 7.5pt; }
+  .sheet-lines code { font-size: 8pt; background: none; padding: 0; }
+  .sheet-detail { margin-top: 0; break-before: page; }
+  .sheet-centre h4 { break-after: avoid; }
+}
