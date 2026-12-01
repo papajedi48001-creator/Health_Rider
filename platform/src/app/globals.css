@@ -1281,7 +1281,12 @@ body:has(.fb-fab-rider) .scroll-jump { bottom: calc(64px + 32px + 64px + env(saf
 .print-sheet h4 { font-size: 0.98rem; margin: 18px 0 6px; }
 .print-sheet table { box-shadow: none; border: 1px solid var(--line); }
 .print-sheet th, .print-sheet td { padding: 6px 10px; }
-.sheet-lines td { white-space: nowrap; font-size: 0.9rem; }
+/* Names, riders and rights wrap so the detail table stays inside the sheet; dates and codes keep to one line. */
+.print-sheet table { display: table; overflow: visible; table-layout: auto; }
+.sheet-lines th { white-space: normal; }
+.sheet-lines td { font-size: 0.9rem; overflow-wrap: break-word; }
+.sheet-lines td:nth-child(-n+1), .sheet-lines td:nth-child(n+3):nth-child(-n+6), .sheet-lines td:nth-child(8) { white-space: nowrap; overflow-wrap: normal; }
+.print-sheet { overflow-x: auto; }
 .sheet-lines code { font-size: 0.88rem; }
 .sheet-signatures { display: flex; justify-content: space-around; flex-wrap: wrap; gap: 16px; margin: 48px 0 8px; }
 .sheet-detail { margin-top: 32px; }
