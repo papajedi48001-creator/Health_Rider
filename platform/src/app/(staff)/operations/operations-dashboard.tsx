@@ -69,7 +69,7 @@ export function OperationsDashboard() {
 
   return (
     <div>
-      <form aria-label="ตัวกรอง" className="filter-bar" onSubmit={(event) => event.preventDefault()}>
+      <form aria-label="ตัวกรอง" className="filter-bar ops-filters" onSubmit={(event) => event.preventDefault()}>
         <ThaiDatePicker label="วันที่" value={filters.date} onChange={(date) => setFilters({ ...filters, date })} />
         <label>
           สถานะ
@@ -89,12 +89,12 @@ export function OperationsDashboard() {
           <input type="checkbox" checked={filters.includeOpen === '1'} onChange={(event) => setFilters({ ...filters, includeOpen: event.target.checked ? '1' : '' })} />
           รวมงานที่ยังไม่ปิดจากวันอื่น
         </label>
-        <a className="btn btn-primary btn-small" href={withBasePath(`/api/operations/dashboard?${csvQuery}`)} download><Icon name="download" size={18} /> ส่งออก CSV</a>
+        <a className="btn btn-secondary btn-small" href={withBasePath(`/api/operations/dashboard?${csvQuery}`)} download><Icon name="download" size={18} /> ส่งออก CSV</a>
       </form>
       <p aria-live="polite">{message}</p>
       {data && data.attempts.length > 0 && (
         <>
-          <div className="stat-row" role="group" aria-label="กรองตามสถานะ">
+          <div className="stat-row stat-strip" role="group" aria-label="กรองตามสถานะ">
             {Object.entries(counts).map(([status, count]) => (
               <button
                 key={status}
@@ -114,30 +114,32 @@ export function OperationsDashboard() {
               <button type="button" className="link-button" onClick={() => setFilters({ ...filters, status: '' })}>แสดงทุกสถานะ</button>
             </p>
           )}
-          <table>
-            <thead><tr><th>พัสดุ</th><th>ผู้ป่วย</th><th>โซน</th><th>ไรเดอร์</th><th>สถานะ</th><th>เวลาล่าสุด</th><th /></tr></thead>
+          <table className="ops-table">
+            <thead><tr><th className="ops-code">พัสดุ</th><th className="ops-patient">ผู้ป่วย</th><th>โซน</th><th className="ops-rider">ไรเดอร์</th><th className="ops-status">สถานะ</th><th className="ops-time">เวลาล่าสุด</th><th className="ops-actions" /></tr></thead>
             <tbody>
               {shown.map((attempt) => (
                 <tr key={attempt.id}>
-                  <td><code>{shortCode(attempt.id)}</code></td>
-                  <td>{attempt.deliveryRequest.patientName}<br /><code>{attempt.deliveryRequest.hn}</code></td>
-                  <td>{attempt.deliveryRequest.deliveryZone.displayName}</td>
-                  <td>{attempt.rider ? <PersonName person={attempt.rider} /> : '-'}</td>
-                  <td><span className={`chip ${statusTone(attempt.status)}`}>{statusLabels[attempt.status]}</span></td>
-                  <td>{formatThaiDateTime(attempt.deliveredAt ?? attempt.failedAt ?? attempt.createdAt)}</td>
-                  <td className="row-actions">
-                    <button type="button" className="icon-button info-button" aria-label={`ดูรายละเอียดการส่ง ${attempt.deliveryRequest.patientName}`} title="ดูรายละเอียด" onClick={() => setDetailsOf(attempt.id)}>
-                      <Icon name="info" size={20} />
-                    </button>
+                  <td className="ops-code"><code>{shortCode(attempt.id)}</code></td>
+                  <td className="ops-patient">{attempt.deliveryRequest.patientName}<br /><code>{attempt.deliveryRequest.hn}</code></td>
+                  <td className="ops-zone">{attempt.deliveryRequest.deliveryZone.displayName}</td>
+                  <td className="ops-rider" data-label="ไรเดอร์">{attempt.rider ? <PersonName person={attempt.rider} /> : '-'}</td>
+                  <td className="ops-status">
+                    <span className={`chip ${statusTone(attempt.status)}`}>{statusLabels[attempt.status]}</span>
                     {amendableStatuses.includes(attempt.status) && (editing === attempt.id ? (
-                      <form onSubmit={(event) => void amend(event, attempt)} aria-label="แก้ไขข้อมูลระหว่างส่ง">
+                      <form className="ops-amend" onSubmit={(event) => void amend(event, attempt)} aria-label="แก้ไขข้อมูลระหว่างส่ง">
                         <label>ที่อยู่ <textarea name="deliveryAddress" defaultValue={attempt.deliveryRequest.deliveryAddress} /></label>
                         <label>โทรศัพท์ <input name="telephone" defaultValue={attempt.deliveryRequest.telephone ?? ''} /></label>
                         <label>เหตุผล <input name="reason" required /></label>
                         <button type="submit">บันทึกการแก้ไข</button>
                         <button type="button" onClick={() => setEditing(null)}>ยกเลิก</button>
                       </form>
-                    ) : <button type="button" onClick={() => setEditing(attempt.id)}>แก้ที่อยู่/โทรศัพท์</button>)}
+                    ) : <button type="button" className="link-button ops-amend" onClick={() => setEditing(attempt.id)}>แก้ที่อยู่/โทรศัพท์</button>)}
+                  </td>
+                  <td className="ops-time">{formatThaiDateTime(attempt.deliveredAt ?? attempt.failedAt ?? attempt.createdAt)}</td>
+                  <td className="row-actions ops-actions">
+                    <button type="button" className="icon-button info-button" aria-label={`ดูรายละเอียดการส่ง ${attempt.deliveryRequest.patientName}`} title="ดูรายละเอียด" onClick={() => setDetailsOf(attempt.id)}>
+                      <Icon name="info" size={20} />
+                    </button>
                   </td>
                 </tr>
               ))}

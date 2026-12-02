@@ -1311,3 +1311,65 @@ body:has(.fb-fab-rider) .scroll-jump { bottom: calc(64px + 32px + 64px + env(saf
   .sheet-detail { margin-top: 0; break-before: page; }
   .sheet-centre h4 { break-after: avoid; }
 }
+
+/* Operations overview: filters in one row, a slim strip of status counts and a table whose columns fit their
+   content. On a phone every delivery becomes a card, so nothing scrolls sideways. :has(> label) matches the weight of
+   the general staff-form rule above so these columns win. */
+.staff-content form.ops-filters:has(> label) { grid-template-columns: minmax(160px, 1fr) minmax(160px, 1fr) minmax(200px, 1.4fr) auto auto; }
+.staff-content form.ops-filters:has(> label) > .check-label { grid-column: auto; min-height: 36px; white-space: nowrap; }
+.staff-content form.ops-filters:has(> label) > a.btn { grid-column: auto; white-space: nowrap; }
+.staff-content .stat-strip { display: flex; gap: 10px; }
+.staff-content .stat-strip .stat { flex: 1 1 0; min-width: 0; padding: 8px 12px; }
+.staff-content .stat-strip .stat::after { display: none; }
+.staff-content .stat-strip .stat-icon { width: 32px; height: 32px; border-radius: 9px; }
+.staff-content .stat-strip .stat-body { flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 8px; font-size: 0.85rem; line-height: 1.25; }
+.staff-content .stat-strip .stat strong { font-size: 1.3rem; }
+.ops-table { table-layout: fixed; }
+.ops-table th.ops-code { width: 84px; }
+.ops-table th.ops-patient { width: 18%; }
+.ops-table th.ops-rider { width: 13%; }
+.ops-table th.ops-status { width: 262px; }
+.ops-table th.ops-time { width: 150px; }
+.ops-table th.ops-actions { width: 60px; }
+/* The amend button sits under the status it belongs to; an open amend form lets the columns size themselves. */
+.ops-table td.ops-status .ops-amend { display: block; margin-top: 6px; }
+.ops-table td.ops-status button.ops-amend { font-size: 0.85rem; }
+.ops-table:has(form.ops-amend) { table-layout: auto; }
+.ops-table tbody td { padding-top: 9px; padding-bottom: 9px; vertical-align: middle; }
+.ops-table td.ops-zone { font-size: 0.9rem; color: var(--muted); }
+.ops-table td.ops-rider { color: var(--muted); }
+.ops-table td.ops-status .chip, .ops-table td.ops-time { white-space: nowrap; }
+@media (min-width: 720px) and (max-width: 1239px) {
+  .staff-content form.ops-filters:has(> label) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 719px) {
+  .staff-content form.ops-filters:has(> label) { grid-template-columns: 1fr; }
+  .staff-content form.ops-filters:has(> label) > .check-label { white-space: normal; }
+  .staff-content .stat-strip { overflow-x: auto; padding-bottom: 4px; }
+  .staff-content .stat-strip .stat { flex: 0 0 auto; width: auto; }
+  .staff-content .stat-strip .stat-body { white-space: nowrap; }
+  .ops-table { display: block; width: 100%; overflow: visible; box-shadow: none; background: none; table-layout: auto; }
+  .ops-table thead { display: none; }
+  .ops-table tbody { display: grid; gap: 10px; width: 100%; }
+  .ops-table tbody tr {
+    display: grid; width: 100%; box-sizing: border-box; gap: 4px 10px; padding: 12px 14px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'code status status' 'patient patient patient' 'zone zone zone' 'rider rider actions' 'time time actions';
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-surface); box-shadow: var(--shadow);
+  }
+  .ops-table tbody tr:hover td { background: none; }
+  .ops-table tbody td, .ops-table tbody td.row-actions { display: block; width: auto; min-width: 0; padding: 0; border: 0; }
+  .ops-table td.ops-code { grid-area: code; align-self: center; }
+  .ops-table td.ops-status { display: contents; }
+  .ops-table td.ops-status > .chip { grid-area: status; justify-self: end; align-self: center; }
+  .ops-table td.ops-status > .ops-amend { grid-column: 1 / -1; grid-row: 6; justify-self: start; margin-top: 4px; }
+  .ops-table td.ops-patient { grid-area: patient; font-weight: 600; }
+  .ops-table td.ops-patient br { display: none; }
+  .ops-table td.ops-patient code { margin-left: 6px; font-weight: 400; color: var(--muted); }
+  .ops-table td.ops-zone { grid-area: zone; }
+  .ops-table td.ops-rider { grid-area: rider; display: flex; align-items: center; gap: 4px; align-self: center; font-size: 0.88rem; white-space: nowrap; overflow: hidden; }
+  .ops-table td.ops-rider::before { content: attr(data-label) ':'; }
+  .ops-table td.ops-time { grid-area: time; align-self: center; font-size: 0.85rem; color: var(--muted); }
+  .ops-table td.ops-actions { grid-area: actions; display: flex; justify-content: flex-end; align-items: center; }
+  .ops-table td.ops-status > form.ops-amend { justify-self: stretch; }
+}
