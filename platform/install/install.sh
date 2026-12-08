@@ -71,6 +71,17 @@ fi
 set -a; . "./$ENV_FILE"; set +a
 compose() { docker compose -p "$PROJECT" -f compose.install.yaml --env-file "$ENV_FILE" "$@"; }
 
+# A Docker network left by another project on the same subnet stops compose with "Pool overlaps".
+subnet="${DOCKER_SUBNET:-10.250.252.0/24}"
+clash="$(docker network ls -q | xargs -r docker network inspect --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null \
+  | awk -v s="$subnet" -v own="${PROJECT}_default" '$1 != own { for (i = 2; i <= NF; i++) if ($i == s) print $1 }' | head -n 1)"
+if [ -n "$clash" ]; then
+  die "วงเครือข่าย $subnet ซ้ำกับเครือข่าย Docker \"$clash\" ที่มีอยู่แล้ว
+    ถ้าไม่ใช้เครือข่ายนั้นแล้ว:  docker network rm $clash  (หรือ docker network prune -f ลบทุกเครือข่ายที่ไม่มี container ใช้)
+    หรือแก้ DOCKER_SUBNET ใน $ENV_FILE เป็นวงอื่นที่ไม่ซ้ำ เช่น 10.250.253.0/24
+    แล้วรันตัวติดตั้งอีกครั้ง"
+fi
+
 say "สร้างและเริ่มระบบ (ครั้งแรกใช้เวลา 5-15 นาที)"
 compose up -d $BUILD
 

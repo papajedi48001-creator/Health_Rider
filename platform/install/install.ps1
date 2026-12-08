@@ -76,6 +76,20 @@ $settings = @{}
 Get-Content $EnvFile | Where-Object { $_ -match '^[A-Z_]+=' } | ForEach-Object { $name, $value = $_ -split '=', 2; $settings[$name] = $value }
 $webPort = if ($settings['WEB_PORT']) { $settings['WEB_PORT'] } else { '3000' }
 
+# A Docker network left by another project on the same subnet stops compose with "Pool overlaps".
+$subnet = if ($settings['DOCKER_SUBNET']) { $settings['DOCKER_SUBNET'] } else { '10.250.252.0/24' }
+$previous = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+$networks = @(& docker network ls -q 2>$null)
+$clash = if ($networks.Count) {
+  & docker network inspect --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' @networks 2>$null |
+    ForEach-Object { $parts = -split $_; if ($parts[0] -ne "${Project}_default" -and $parts[1..($parts.Count)] -contains $subnet) { $parts[0] } } |
+    Select-Object -First 1
+}
+$ErrorActionPreference = $previous
+if ($clash) {
+  Die "วงเครือข่าย $subnet ซ้ำกับเครือข่าย Docker `"$clash`" ที่มีอยู่แล้ว`n    ถ้าไม่ใช้เครือข่ายนั้นแล้ว:  docker network rm $clash  (หรือ docker network prune -f ลบทุกเครือข่ายที่ไม่มี container ใช้)`n    หรือแก้ DOCKER_SUBNET ใน $EnvFile เป็นวงอื่นที่ไม่ซ้ำ เช่น 10.250.253.0/24`n    แล้วรันตัวติดตั้งอีกครั้ง"
+}
+
 Say 'สร้างและเริ่มระบบ (ครั้งแรกใช้เวลา 5-15 นาที)'
 if ($SkipBuild) { Compose up -d } else { Compose up -d --build }
 

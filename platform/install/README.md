@@ -28,6 +28,15 @@
 
 ให้ตั้ง IP ของเครื่องเป็นค่าคงที่ (หรือจองใน DHCP) ก่อนติดตั้ง เพราะใบรับรอง HTTPS ออกให้ IP หรือชื่อเครื่องที่ใส่ตอนติดตั้ง
 
+### หา IP ของเครื่องนี้
+
+ใช้ IP จริงของเครื่องที่จะติดตั้ง ซึ่งแต่ละหน่วยงานไม่เหมือนกัน ในคู่มือนี้เขียนแทนด้วย `<IP ของเครื่องนี้>`
+
+- **Windows:** เปิด PowerShell พิมพ์ `ipconfig` แล้วดูบรรทัด **IPv4 Address** ของการ์ดแลน (Ethernet) หรือ Wi-Fi ที่ใช้อยู่ ไม่ใช้ของ vEthernet, WSL หรือ Docker
+- **Linux:** พิมพ์ `hostname -I` แล้วใช้ค่าแรก หรือดูจาก `ip -4 addr`
+
+ตัวติดตั้งหา IP นี้ให้เองและถามยืนยันก่อน ถ้าค่าที่เสนอไม่ตรงกับที่หาได้ ให้พิมพ์ IP ที่ถูกต้องแทน
+
 ## ดาวน์โหลดชุดติดตั้ง
 
 1. ขอรหัสดาวน์โหลดจากผู้พัฒนา (ช่องทางติดต่ออยู่ในหน้าดาวน์โหลด)
@@ -58,21 +67,21 @@ Docker Desktop ใช้ฟรีในหน่วยงานรัฐ ส่�
 
 1. เปิดโฟลเดอร์ `C:\HealthRider\health-rider-v1.20.0\platform\install`
 2. คลิกขวาที่ `install.cmd` แล้วเลือก **Run as administrator** (สิทธิ์ admin ใช้เปิดพอร์ต 443 ใน Windows Firewall)
-3. ตัวติดตั้งจะถาม IP ของเครื่อง ถ้าค่าที่เสนอถูกต้องให้กด Enter ได้เลย
+3. ตัวติดตั้งจะถาม IP ของเครื่อง ถ้าค่าที่เสนอตรงกับ [IP ของเครื่องนี้](#หา-ip-ของเครื่องนี้) ให้กด Enter ได้เลย ถ้าไม่ตรงให้พิมพ์ IP ที่ถูกต้อง
 4. รอให้ระบบ build และเริ่มทำงาน ครั้งแรกใช้เวลา 5-15 นาที
 
-หรือรันใน PowerShell:
+หรือรันใน PowerShell (เปลี่ยน `<IP ของเครื่องนี้>` เป็น IP จริง ไม่ต้องพิมพ์เครื่องหมาย < >):
 
 ```powershell
 cd C:\HealthRider\health-rider-v1.20.0\platform
-powershell -ExecutionPolicy Bypass -File install\install.ps1 -HostName 192.168.1.50
+powershell -ExecutionPolicy Bypass -File install\install.ps1 -HostName <IP ของเครื่องนี้>
 ```
 
 เมื่อเสร็จ ตัวติดตั้งจะแสดงข้อความดังนี้:
 
 ```
  ติดตั้ง Health Rider เวอร์ชัน 1.20.0 เรียบร้อย
- เปิดระบบ:  https://192.168.1.50
+ เปิดระบบ:  https://<IP ของเครื่องนี้>
  บัญชีผู้ดูแลระบบ:  admin
  รหัสผ่านชั่วคราว:  xxxxxxxxxxxxxxxx
 ```
@@ -113,7 +122,7 @@ cd /opt/health-rider/health-rider-v1.20.0/platform
 
 ```bash
 sudo bash ./install/install.sh
-# หรือระบุ IP เอง:  sudo bash ./install/install.sh --host 192.168.1.50
+# หรือระบุ IP เอง (ไม่ต้องพิมพ์ < >):  sudo bash ./install/install.sh --host <IP ของเครื่องนี้>
 ```
 
 ถ้าเครื่องเปิด firewall ไว้ ให้เปิดพอร์ต 443:
@@ -223,6 +232,8 @@ docker run --rm -v health-rider_health-rider-evidence:/data -v "$PWD":/out alpin
 | --- | --- |
 | ตัวติดตั้งขึ้น "เรียก Docker ไม่ได้" | Windows: เปิด Docker Desktop ให้ขึ้น Engine running · Linux: `sudo systemctl start docker` แล้วรันด้วย `sudo` |
 | ตัวติดตั้งขึ้นว่าพอร์ต 443 หรือ 3000 ถูกใช้อยู่ | ปิดโปรแกรมที่ใช้พอร์ตนั้น (เช่น IIS หรือ Apache) หรือแก้ `HTTPS_PORT` / `WEB_PORT` ใน `.env.install` แล้วรันตัวติดตั้งอีกครั้ง |
+| ตัวติดตั้งขึ้น "Pool overlaps with other one on this address space" หรือ "วงเครือข่าย ... ซ้ำกับเครือข่าย Docker" | มีเครือข่าย Docker ของโปรเจกต์อื่นใช้วงเดียวกัน ลบเครือข่ายที่ไม่ใช้แล้วด้วย `docker network prune -f` (ไม่ลบ container หรือข้อมูล) หรือแก้ `DOCKER_SUBNET` ใน `.env.install` เป็นวงอื่น เช่น `10.250.253.0/24` แล้วรันตัวติดตั้งอีกครั้ง (เพิ่ม `-SkipBuild` / `--skip-build` ถ้า build ผ่านแล้ว) |
+| เบราว์เซอร์ขึ้น "took too long to respond" หรือ ERR_CONNECTION_TIMED_OUT | ลองเปิด `https://localhost` บนเครื่องที่ติดตั้ง ถ้าเปิดได้ แปลว่า `HTTPS_HOST` ใน `.env.install` ไม่ใช่ IP ของเครื่องนี้ ให้แก้เป็น [IP ที่ถูกต้อง](#หา-ip-ของเครื่องนี้) แล้วรันตัวติดตั้งอีกครั้ง ถ้าเปิดจากเครื่องอื่นไม่ได้ ให้เปิดพอร์ต 443 ใน firewall |
 | มือถือเปิดไม่ได้ แต่คอมพิวเตอร์เครื่องนี้เปิดได้ | เปิดพอร์ต 443 ใน firewall และตรวจว่ามือถืออยู่ในเครือข่ายที่เข้าถึง IP เครื่องนี้ได้ |
 | มือถือเตือนใบรับรองไม่ปลอดภัย | ติดตั้ง `health-rider-root-ca.crt` ตามหัวข้อ "ติดตั้งใบรับรอง HTTPS ในมือถือไรเดอร์" |
 | IP ของเครื่องเปลี่ยน | แก้ `HTTPS_HOST` ใน `.env.install` แล้วรันตัวติดตั้งอีกครั้ง ไม่ต้องขอ license ใหม่ |
