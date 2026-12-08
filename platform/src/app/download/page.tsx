@@ -61,6 +61,14 @@ export default async function DownloadPage({ searchParams }: { searchParams: Pro
           {' · '}อีเมล <a href={`mailto:${vendor.email}`}>{vendor.email}</a>
         </p>
       </section>
+      <section className="download-card" aria-labelledby="manuals-title">
+        <h2 id="manuals-title">คู่มือ PDF</h2>
+        <p>คู่มือพร้อมภาพหน้าจอ ดาวน์โหลดได้โดยไม่ต้องใช้รหัส</p>
+        <div className="download-manuals">
+          <a className="btn" href={withBasePath('/manual/health-rider-user-manual.pdf')} download>คู่มือการใช้งาน (เภสัชกรรม ไรเดอร์ ผู้ประสานงาน)</a>
+          <a className="btn btn-secondary" href={withBasePath('/manual/health-rider-admin-manual.pdf')} download>คู่มือผู้ดูแลระบบ</a>
+        </div>
+      </section>
       {guide && (
         // The guide is this repository's own file, rendered with everything escaped (src/download/markdown.ts).
         <article className="download-guide" dangerouslySetInnerHTML={{ __html: renderMarkdown(guide) }} />

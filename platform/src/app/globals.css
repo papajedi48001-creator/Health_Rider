@@ -825,6 +825,14 @@ label.switch-toggle { display: inline-flex; align-items: center; gap: 10px; marg
 .manual-kicker { color: var(--primary-tint); font-weight: 600; font-size: 0.9rem; }
 .manual-download { background: #fff; color: var(--primary); border-color: #fff; }
 .manual-download:hover { background: #e6f4f5; color: var(--primary-dark); }
+.manual-downloads { display: flex; flex-wrap: wrap; gap: 10px; }
+.manual-shot { margin: 8px auto 20px; max-width: 760px; text-align: center; }
+.manual-shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.manual-shot figcaption { margin-top: 8px; font-size: 0.85rem; color: var(--muted); }
+.manual-phones { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; margin: 8px 0 20px; }
+.manual-phones .manual-shot { margin: 0; width: 220px; }
+.manual-shot-phone img { border: 7px solid #1b2232; border-radius: 22px; }
+.download-manuals { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 @media (max-width: 719px) { .manual-cover { padding: 20px; } .manual-cover img { display: none; } }
 .manual-toc { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); padding: 12px 18px; margin-bottom: 28px; }
 .manual-toc ol { list-style: none; margin: 0; padding: 0; columns: 2 240px; }
