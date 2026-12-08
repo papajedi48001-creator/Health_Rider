@@ -2,11 +2,12 @@
 
 import { useState, type FormEvent } from 'react';
 import { withBasePath } from '@/lib/base-path';
+import { VendorContact } from '@/license/vendor-contact';
 
-type Props = { installationId: string | null; message: string | null; contact: string };
+type Props = { installationId: string | null; message: string | null };
 
 // Sits over the faded login page until a token key for this installation is entered.
-export function LicenseLock({ installationId, message, contact }: Props) {
+export function LicenseLock({ installationId, message }: Props) {
   const [token, setToken] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -56,7 +57,7 @@ export function LicenseLock({ installationId, message, contact }: Props) {
         </label>
         {error && <p className="notice notice-danger" role="alert">{error}</p>}
         <button type="submit" disabled={busy || !token.trim()}>{busy ? 'กำลังตรวจสอบ' : 'เปิดใช้งาน'}</button>
-        <p className="license-contact">{contact}</p>
+        <VendorContact />
       </form>
     </div>
   );

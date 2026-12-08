@@ -6,7 +6,6 @@ import { LoginForm } from '@/app/login/login-form';
 import { Brand } from '@/brand/logo';
 import { LicenseLock } from '@/app/login/license-lock';
 import { currentLicense } from '@/license/license-store';
-import { vendorContact } from '@/license/vendor';
 import { Mascot } from '@/brand/mascot';
 import { currentBrand } from '@/brand/brand-store';
 
@@ -30,7 +29,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className={license.locked ? 'login-page login-locked' : 'login-page'}>
-      {license.locked && <LicenseLock installationId={license.installationId} message={license.message} contact={vendorContact} />}
+      {license.locked && <LicenseLock installationId={license.installationId} message={license.message} />}
       <div className="login-shell" aria-hidden={license.locked || undefined} inert={license.locked || undefined}>
         <div className="login-hero">
           <Mascot width={260} variant="full" alt={`${mascotName} มาสคอต ${appName}`} />

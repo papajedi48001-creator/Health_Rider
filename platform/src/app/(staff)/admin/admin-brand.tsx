@@ -107,7 +107,7 @@ export function AdminBrand() {
 
   return (
     <section aria-labelledby="settings-brand">
-      <h2 id="settings-brand">ชื่อ มาสคอต และสีของโปรแกรม</h2>
+      <h2 id="settings-brand">ตั้งค่าพื้นฐาน</h2>
       <form className="brand-settings" onSubmit={(event) => void save(event)}>
         <div className="brand-names">
           {nameFields.map((field) => (

@@ -88,6 +88,40 @@ describe('token key', () => {
     expect(run('revoke', firstKeyId)).toMatch(/revokedKeyIds/);
     expect(run('list')).toMatch(/ตลอดชีพ/);
   });
+
+  test('the vendor tool keeps each customer\'s contact, history, a CSV for Excel and a dated backup', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'hr-license-'));
+    const elsewhere = mkdtempSync(path.join(tmpdir(), 'hr-backup-'));
+    const tool = path.resolve(__dirname, '../../../license-tool/hr-license.mjs');
+    const run = (...args: string[]) => execFileSync(process.execPath, [tool, ...args, '--dir', dir], { encoding: 'utf8' });
+    run('keygen');
+    run('issue', '--name', 'โรงพยาบาลตัวอย่าง', '--installation', installationId, '--plan', 'yearly', '--contact', 'คุณสมชาย', '--phone', '081-111-2222', '--note', '=ใบเสร็จ 12');
+    expect(run('list')).toMatch(/คุณสมชาย 081-111-2222[\s\S]*ยังไม่เคยสำรอง/);
+
+    // Changing one field keeps the others.
+    run('customer', installationId, '--email', 'it@example.go.th', '--facility-code', 'ea1109300');
+    expect(run('list')).toMatch(/โรงพยาบาลตัวอย่าง \(EA1109300\)\t.*คุณสมชาย 081-111-2222 it@example.go.th/);
+
+    run('renew', installationId, '--plan', 'lifetime');
+    const first = /HRL-\d{4}-0001/.exec(run('history', installationId))?.[0] ?? '';
+    run('revoke', first);
+    const lines = run('history', installationId).trim().split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/0002\tตลอดชีพ/);
+    expect(lines[1]).toMatch(/0001.*ยกเลิกแล้ว/);
+
+    const csv = run('export');
+    expect(csv.startsWith('\uFEFFเลขที่ key,หน่วยงาน,รหัสสถานบริการ')).toBe(true);
+    expect(csv).toMatch(/โรงพยาบาลตัวอย่าง,EA1109300,/);
+    expect(csv).toMatch(/ยกเลิกแล้ว,คุณสมชาย,081-111-2222,it@example.go.th,'=ใบเสร็จ 12/);
+
+    expect(() => run('backup', '--to', dir)).toThrow();
+    const saved = run('backup', '--to', elsewhere);
+    const folder = /สำรองแล้วที่ (.+)/.exec(saved)?.[1]?.trim() ?? '';
+    expect(readFileSync(path.join(folder, 'private-key.pem'), 'utf8')).toBe(readFileSync(path.join(dir, 'private-key.pem'), 'utf8'));
+    expect(readFileSync(path.join(folder, 'customers.json'), 'utf8')).toMatch(/คุณสมชาย/);
+    expect(run('list')).not.toMatch(/สำรอง/);
+  });
 });
 
 describe('what the license allows', () => {

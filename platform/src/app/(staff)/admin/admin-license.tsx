@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { callApi } from '@/lib/api-client';
 import { deliveryTierNotice } from '@/license/delivery-tier';
 import { planLabels, type License, type LicenseState, type LicenseStatus } from '@/license/license';
+import { VendorContact } from '@/license/vendor-contact';
 
 type LicenseInfo = { license: LicenseState & { installationId: string | null }; storedKey: License | null; activeRiders: number; deliveriesThisMonth: number };
 
@@ -62,6 +63,7 @@ export function AdminLicense() {
       <p>สถานะ: <strong>{statusLabels[license.status]}</strong></p>
       {license.message && <p className={license.status === 'active' ? 'notice' : 'notice notice-danger'}>{license.message}</p>}
       {tierNotice && <p className="notice">{tierNotice}</p>}
+      <VendorContact />
       {ahead && <p className="muted">ส่งรหัสเครื่องด้านล่างให้ผู้พัฒนาเพื่อขอ token key แล้วเก็บไว้ล่วงหน้าได้ เมื่ออัปเดตเป็นเวอร์ชันที่เปิดระบบ license ระบบจะตรวจ key นี้และใช้งานต่อได้ทันทีโดยไม่ล็อก</p>}
       {(!ahead || license.installationId) && (
         <table>
