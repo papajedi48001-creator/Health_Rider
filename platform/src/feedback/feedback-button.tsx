@@ -5,11 +5,13 @@ import { Icon } from '@/brand/icons';
 import { Mascot } from '@/brand/mascot';
 import { FeedbackPanel, hasUnseenReply, useMyFeedback } from '@/feedback/feedback-panel';
 import { riderQuickTopics } from '@/domain/feedback/feedback-rules';
+import { useBrand } from '@/brand/brand-context';
 
 // The orange button in the corner of every page. On staff pages it opens a small card above itself; in the rider app,
 // a round button above the tab bar opens a sheet from the bottom of the screen with one-tap common troubles.
 export function FeedbackButton({ rider = false }: { rider?: boolean }) {
   const [open, setOpen] = useState(false);
+  const { mascotName } = useBrand();
   const { items, reload } = useMyFeedback();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const unseen = items ? hasUnseenReply(items) : false;
@@ -35,7 +37,7 @@ export function FeedbackButton({ rider = false }: { rider?: boolean }) {
           <div className="fb-popover-head">
             <Mascot width={44} variant="face" />
             <div>
-              <strong>บอกน้องภูไทหน่อยครับ</strong>
+              <strong>บอก{mascotName}หน่อยครับ</strong>
               <span>{rider ? 'เรื่องอะไรก็ได้ ไม่ต้องเกี่ยวกับงานไหน' : 'แจ้งปัญหา เสนอแนะ หรือชมทีมงาน'}</span>
             </div>
             <button type="button" className="fb-close" aria-label="ปิด" onClick={() => setOpen(false)}><Icon name="close" size={20} /></button>

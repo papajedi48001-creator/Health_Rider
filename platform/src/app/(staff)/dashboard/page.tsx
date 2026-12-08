@@ -12,6 +12,7 @@ import { db } from '@/lib/db';
 import { shortCode, statusLabels } from '@/lib/labels';
 import { statusTone } from '@/lib/status-tone';
 import { bangkokDateString, startOfBangkokDay } from '@/lib/time';
+import { currentBrand } from '@/brand/brand-store';
 
 // Still moving, so work from an earlier day stays on the home page until it is closed.
 const openStatuses: DeliveryAttemptStatus[] = ['prepared', 'claimed', 'in_transit', 'sync_review', 'return_required'];
@@ -29,6 +30,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const tab = dashboardTab((await searchParams).tab);
 
   const now = new Date();
+  const { appName, hospitalName } = await currentBrand();
   const dayStart = startOfBangkokDay(bangkokDateString(now))!;
   const today = { gte: dayStart, lt: new Date(dayStart.getTime() + 24 * 60 * 60 * 1000) };
   const attempts = await db.deliveryAttempt.findMany({
@@ -59,14 +61,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <main className="dashboard">
       <header className="page-greeting">
         <h1>สวัสดี, {session.displayName} <span aria-hidden="true">👋</span></h1>
-        <p>ยินดีต้อนรับเข้าสู่ระบบ ภูไทไรเดอร์ · {longDate.format(now)}</p>
+        <p>ยินดีต้อนรับเข้าสู่ระบบ {appName} · {longDate.format(now)}</p>
       </header>
 
       <HeroBanner
         large
         title="ส่งยาถึงบ้าน ส่งด้วยใจ"
         accent="ใส่ใจทุกการจัดส่ง"
-        text="ภูไทไรเดอร์ โรงพยาบาลวาริชภูมิ เคียงข้างผู้ป่วยทุกการเดินทาง"
+        text={`${appName} ${hospitalName} เคียงข้างผู้ป่วยทุกการเดินทาง`}
       />
 
       <div className="dash-cards">

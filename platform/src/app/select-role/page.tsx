@@ -3,8 +3,9 @@ import { getSessionFromCookies, loginRedirectPath } from '@/auth/current-session
 import { roleHome, safeNextPath } from '@/auth/role-home';
 import { RoleChoice } from '@/app/select-role/role-choice';
 import { Brand } from '@/brand/logo';
-import { Mascot, mascotName } from '@/brand/mascot';
+import { Mascot } from '@/brand/mascot';
 import { withBasePath } from '@/lib/base-path';
+import { currentBrand } from '@/brand/brand-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,12 +15,13 @@ export default async function SelectRolePage({ searchParams }: { searchParams: P
   if (!session) redirect(await loginRedirectPath());
   const next = safeNextPath((await searchParams).next);
   if (!session.roles) redirect(next ?? roleHome(session.role));
+  const { appName, mascotName } = await currentBrand();
 
   return (
     <main className="login-page">
       <div className="login-shell">
         <div className="login-hero">
-          <Mascot width={260} variant="full" alt={`${mascotName} มาสคอต ภูไทไรเดอร์`} />
+          <Mascot width={260} variant="full" alt={`${mascotName} มาสคอต ${appName}`} />
           <h2>สวัสดีครับ คุณ{session.displayName}</h2>
           <p>บัญชีนี้มีหลายบทบาท เลือกบทบาทที่จะใช้งานตอนนี้ เปลี่ยนได้ภายหลังจากเมนูผู้ใช้</p>
         </div>

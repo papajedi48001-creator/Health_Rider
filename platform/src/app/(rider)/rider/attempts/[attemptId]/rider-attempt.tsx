@@ -11,9 +11,10 @@ import { toEvidenceJpeg } from '@/pwa/photo';
 import { deleteAttemptView, loadAttemptView, saveAttemptView } from '@/pwa/indexeddb-store';
 import { riderQueue, syncRiderQueue } from '@/pwa/rider-sync';
 import { Icon } from '@/brand/icons';
-import { Mascot, mascotName } from '@/brand/mascot';
+import { Mascot } from '@/brand/mascot';
 import { statusTone } from '@/lib/status-tone';
 import { withBasePath } from '@/lib/base-path';
+import { useBrand } from '@/brand/brand-context';
 
 type AttemptView = {
   id: string;
@@ -27,6 +28,7 @@ const activeStatuses: DeliveryAttemptStatus[] = ['claimed', 'in_transit'];
 
 export function RiderAttempt({ attemptId }: { attemptId: string }) {
   const [view, setView] = useState<AttemptView | null>(null);
+  const { mascotName } = useBrand();
   const [loadError, setLoadError] = useState('');
   const [message, setMessage] = useState('บันทึกรับยาหรือส่งยาได้แม้ไม่มีสัญญาณ');
   // Event types recorded on this device and not yet acknowledged by the server.

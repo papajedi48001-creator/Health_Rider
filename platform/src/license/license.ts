@@ -176,10 +176,11 @@ export function lastUsableDay(license: License): string {
   return license.expiresAt ?? '9999-12-31';
 }
 
-// API calls a locked app still answers: its version (the host updater checks it), the lock screen's own calls,
+// API calls a locked app still answers: its version (the host updater checks it), the mascot on the lock screen, the lock screen's own calls,
 // signing out, and rider work already done on the road, so a delivery made before the lock is never lost.
 const openWhileLocked = [
   /^\/api\/version$/,
+  /^\/api\/brand\/mascot\/[a-z]+$/,
   /^\/api\/license(\/.*)?$/,
   /^\/api\/auth\/logout$/,
   /^\/api\/rider\/sync-events$/,

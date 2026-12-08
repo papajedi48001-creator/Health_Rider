@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { callApi } from '@/lib/api-client';
+import { useBrand } from '@/brand/brand-context';
 
 type HosSettings = {
   source: 'system' | 'env' | 'none';
@@ -34,6 +35,7 @@ const sourceLabels: Record<HosSettings['source'], string> = {
 };
 
 export function AdminSettings() {
+  const { appName } = useBrand();
   const [hos, setHos] = useState<HosSettings | null>(null);
   const [system, setSystem] = useState<SystemInfo | null>(null);
   const [message, setMessage] = useState('');
@@ -148,7 +150,7 @@ export function AdminSettings() {
         <p>ค่าเหล่านี้ตั้งในไฟล์ <code>.env.production</code> บนเครื่องแอป แก้แล้วต้องรัน <code>docker compose ... up -d</code> ใหม่ ส่วน path ของเว็บต้อง build image ใหม่</p>
         <table>
           <tbody>
-            <tr><th scope="row">ฐานข้อมูล ภูไทไรเดอร์</th><td>
+            <tr><th scope="row">ฐานข้อมูล {appName}</th><td>
               <code>{system.database.host}/{system.database.name}</code>{' '}
               {system.database.error ?? `MariaDB ${system.database.version} · migration ${system.database.migrations} รายการ`}
             </td></tr>
