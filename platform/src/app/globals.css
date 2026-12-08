@@ -1421,3 +1421,10 @@ body:has(.fb-fab-rider) .scroll-jump { bottom: calc(64px + 32px + 64px + env(saf
 .brand-mascot-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .brand-mascot-fields { display: grid; gap: 12px; flex: 1; min-width: 240px; }
 .brand-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* Settings page: one tab per section */
+.settings-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 18px; padding: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow); max-width: 100%; }
+.settings-tabs button { font: inherit; cursor: pointer; background: none; border: 0; border-radius: 999px; padding: 8px 16px; color: var(--ink); font-weight: 600; }
+.settings-tabs button:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-dark); }
+.settings-tabs button.on, .settings-tabs button.on:hover:not(:disabled) { background: var(--primary); color: #fff; }
+@media (max-width: 720px) { .settings-tabs { flex-wrap: nowrap; overflow-x: auto; border-radius: 18px; } .settings-tabs button { white-space: nowrap; } }

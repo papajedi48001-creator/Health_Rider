@@ -4,6 +4,15 @@ import { HeroBanner } from '@/brand/hero-banner';
 import { AdminSettings } from '@/app/(staff)/admin/admin-settings';
 import { HealthCenterSettings } from '@/app/(staff)/admin/health-center-settings';
 import { currentBrand } from '@/brand/brand-store';
+import { SettingsTabs } from './settings-tabs';
+
+const tabs = [
+  { id: 'settings-brand', label: 'ตั้งค่าพื้นฐาน', icon: '🎨' },
+  { id: 'settings-health-centers', label: 'รพ.สต.', icon: '🏥' },
+  { id: 'settings-hos', label: 'HOSxP', icon: '🔗' },
+  { id: 'settings-license', label: 'License', icon: '🔑' },
+  { id: 'settings-system', label: 'เซิร์ฟเวอร์', icon: '🖥️' },
+];
 
 export default async function AdminSettingsPage() {
   const { appName } = await currentBrand();
@@ -11,10 +20,12 @@ export default async function AdminSettingsPage() {
     <main>
       <HeroBanner title="ตั้งค่าระบบ" text={`ตั้งค่าการทำงานของระบบ ${appName}`} />
       <h1>ตั้งค่าระบบ</h1>
-      <HealthCenterSettings />
-      <AdminSettings />
-      <AdminBrand />
-      <AdminLicense />
+      <SettingsTabs tabs={tabs}>
+        <AdminBrand />
+        <HealthCenterSettings />
+        <AdminSettings />
+        <AdminLicense />
+      </SettingsTabs>
     </main>
   );
 }
