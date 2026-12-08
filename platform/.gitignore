@@ -9,3 +9,5 @@ test-results/
 tsconfig.tsbuildinfo
 .env.*
 !.env*.example
+.machine-id
+health-rider-root-ca.crt
