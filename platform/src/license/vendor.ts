@@ -3,6 +3,7 @@ export const vendor = {
   name: 'Jacky Hokk',
   phone: '085-228-7387',
   facebook: 'jacky.hokk',
+  email: 'adminwaritch@moph.go.th',
 };
 
-export const vendorContact = `ติดต่อผู้พัฒนา ${vendor.name} โทร ${vendor.phone} หรือ Facebook ${vendor.facebook} เพื่อขอ token key`;
+export const vendorContact = `ติดต่อผู้พัฒนา ${vendor.name} โทร ${vendor.phone} Facebook ${vendor.facebook} หรืออีเมล ${vendor.email} เพื่อขอ token key`;

@@ -104,6 +104,7 @@ test('admin moves between settings sections with the tabs at the top', async ({ 
   await expect(page).toHaveURL(/#settings-license$/);
   await expect(page.getByRole('link', { name: '085-228-7387' })).toHaveAttribute('href', 'tel:0852287387');
   await expect(page.getByRole('link', { name: 'jacky.hokk' })).toHaveAttribute('href', 'https://www.facebook.com/jacky.hokk');
+  await expect(page.getByRole('link', { name: 'adminwaritch@moph.go.th' })).toHaveAttribute('href', 'mailto:adminwaritch@moph.go.th');
 
   // The address keeps the tab, so a reload or a shared link opens the same section.
   await page.reload();
