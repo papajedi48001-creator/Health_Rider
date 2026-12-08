@@ -230,7 +230,7 @@ docker run --rm -v health-rider_health-rider-evidence:/data -v "$PWD":/out alpin
 | หน้าจอขึ้น "เปิดใช้งานระบบ" หลังย้ายเครื่อง | รหัสเครื่องเปลี่ยน ส่งรหัสใหม่ให้ผู้พัฒนาเพื่อขอ key |
 | เครื่องไม่มีอินเทอร์เน็ต | ให้ผู้พัฒนาเตรียม image เป็นไฟล์ แล้วโหลดด้วย `docker load -i health-rider-images.tar` จากนั้นรันตัวติดตั้งด้วย `--skip-build` (Windows: `-SkipBuild`) |
 
-ติดต่อผู้พัฒนา: Jacky Hokk โทร 085-228-7387 · Facebook jacky.hokk · อีเมล adminwaritch@moph.go.th
+ติดต่อผู้พัฒนา: นายจีระศักดิ์ หอกคำ โทร 085-228-7387 · Facebook jacky.hokk · อีเมล adminwaritch@moph.go.th
 
 ---
 

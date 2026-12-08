@@ -1,6 +1,6 @@
 // How a locked installation reaches the vendor for a token key; shown on the lock screen and in License settings.
 export const vendor = {
-  name: 'Jacky Hokk',
+  name: 'นายจีระศักดิ์ หอกคำ',
   phone: '085-228-7387',
   facebook: 'jacky.hokk',
   email: 'adminwaritch@moph.go.th',
