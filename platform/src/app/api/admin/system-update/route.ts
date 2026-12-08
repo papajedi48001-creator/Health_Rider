@@ -8,6 +8,7 @@ import { bundledManifest, runningRelease } from '@/domain/system-update/bundled-
 import { compareVersions, firstUpdatableVersion, planVersionChange, type ReleaseManifest } from '@/domain/system-update/releases';
 import { cancelUpdaterRequest, readUpdaterState, updaterStatePath, writeUpdaterRequest, type UpdaterState } from '@/domain/system-update/updater-channel';
 import { db } from '@/lib/db';
+import { isLicensedEdition } from '@/lib/edition';
 import { readJsonBody } from '@/lib/http';
 import { handleRoute } from '@/lib/route';
 
@@ -21,6 +22,11 @@ function installable(state: UpdaterState): ReleaseManifest {
   const host = state.status;
   if (host?.rollbackFloor && host.releases.length > 0) return { rollbackFloor: host.rollbackFloor, releases: host.releases };
   return bundledManifest;
+}
+
+// The licensed edition has no updater: it is updated by running a new installer.
+function requireUpdaterEdition() {
+  if (isLicensedEdition()) throw new DomainError('ฉบับ license อัปเดตด้วยการรันตัวติดตั้งเวอร์ชันใหม่', 404);
 }
 
 function view(state: UpdaterState) {
@@ -53,6 +59,7 @@ function view(state: UpdaterState) {
 export async function GET(request: NextRequest) {
   return handleRoute(async () => {
     requireRole(await getSessionFromRequest(request), 'admin');
+    requireUpdaterEdition();
     return NextResponse.json(view(await readUpdaterState(updaterStatePath())), { headers: noStore });
   });
 }
@@ -61,6 +68,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   return handleRoute(async () => {
     const admin = requireRole(await getSessionFromRequest(request), 'admin');
+    requireUpdaterEdition();
     const body = (await readJsonBody(request) ?? {}) as { action?: unknown; version?: unknown; reason?: unknown };
     const folder = updaterStatePath();
     const state = await readUpdaterState(folder);
@@ -94,6 +102,7 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   return handleRoute(async () => {
     const admin = requireRole(await getSessionFromRequest(request), 'admin');
+    requireUpdaterEdition();
     const folder = updaterStatePath();
     const cancelled = await cancelUpdaterRequest(folder);
     if (cancelled && cancelled.action !== 'check' && cancelled.version) {

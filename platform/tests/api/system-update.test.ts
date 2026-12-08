@@ -126,3 +126,13 @@ test('says the updater is not installed when the folder is not configured', asyn
   expect(body.releases.map((release: { version: string }) => release.version)).toEqual(['1.1.0', '1.0.0']);
   expect((await POST(request('POST', { action: 'check' }))).status).toBe(503);
 });
+
+test('the licensed edition lists no versions and takes no version changes', async () => {
+  const { GET, POST, DELETE } = await import('@/app/api/admin/system-update/route');
+  await hostReports();
+  vi.stubEnv('HEALTH_RIDER_EDITION', 'licensed');
+  expect((await GET(request('GET'))).status).toBe(404);
+  expect((await POST(request('POST', { action: 'change', version: '1.0.0', reason: 'ย้อนกลับ' }))).status).toBe(404);
+  expect((await DELETE(request('DELETE'))).status).toBe(404);
+  await expect(readFile(path.join(folder, 'request.json'), 'utf8')).rejects.toThrow();
+});
