@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { callApi } from '@/lib/api-client';
 import { deliveryTierNotice } from '@/license/delivery-tier';
-import { planLabels, type LicenseState, type LicenseStatus } from '@/license/license';
+import { planLabels, type License, type LicenseState, type LicenseStatus } from '@/license/license';
 
-type LicenseInfo = { license: LicenseState & { installationId: string | null }; activeRiders: number; deliveriesThisMonth: number };
+type LicenseInfo = { license: LicenseState & { installationId: string | null }; storedKey: License | null; activeRiders: number; deliveriesThisMonth: number };
 
 const statusLabels: Record<LicenseStatus, string> = {
   unconfigured: 'เวอร์ชันนี้ยังไม่เปิดใช้ระบบ license',
@@ -46,13 +46,14 @@ export function AdminLicense() {
     setBusy(false);
     if (!result.ok) return setMessage(`บันทึกไม่สำเร็จ: ${result.message}`);
     setToken('');
-    setMessage('บันทึก token key แล้ว มีผลทันที');
+    setMessage(info?.license.status === 'unconfigured' ? 'เก็บ token key ไว้แล้ว จะเริ่มใช้เมื่ออัปเดตเป็นเวอร์ชันที่เปิดระบบ license' : 'บันทึก token key แล้ว มีผลทันที');
     await load();
   }
 
   if (!info) return <section aria-labelledby="settings-license"><h2 id="settings-license">License</h2><p aria-live="polite">{message || 'กำลังโหลด'}</p></section>;
   const { license } = info;
-  const current = license.license;
+  const current = license.license ?? info.storedKey;
+  const ahead = license.status === 'unconfigured';
   const tierNotice = deliveryTierNotice(current, info.deliveriesThisMonth);
 
   return (
@@ -61,12 +62,14 @@ export function AdminLicense() {
       <p>สถานะ: <strong>{statusLabels[license.status]}</strong></p>
       {license.message && <p className={license.status === 'active' ? 'notice' : 'notice notice-danger'}>{license.message}</p>}
       {tierNotice && <p className="notice">{tierNotice}</p>}
-      {license.status !== 'unconfigured' && (
+      {ahead && <p className="muted">ส่งรหัสเครื่องด้านล่างให้ผู้พัฒนาเพื่อขอ token key แล้วเก็บไว้ล่วงหน้าได้ เมื่ออัปเดตเป็นเวอร์ชันที่เปิดระบบ license ระบบจะตรวจ key นี้และใช้งานต่อได้ทันทีโดยไม่ล็อก</p>}
+      {(!ahead || license.installationId) && (
         <table>
           <tbody>
             <tr><th scope="row">รหัสเครื่อง</th><td><code>{license.installationId}</code></td></tr>
             {current && (
               <>
+                {ahead && <tr><th scope="row">token key ที่เก็บไว้</th><td>รอตรวจเมื่อเปิดระบบ license</td></tr>}
                 <tr><th scope="row">หน่วยงาน</th><td>{current.licensee.name}</td></tr>
                 <tr><th scope="row">เลขที่ key</th><td><code>{current.keyId}</code></td></tr>
                 <tr><th scope="row">ประเภท</th><td>{planLabels[current.plan]}</td></tr>
@@ -78,10 +81,10 @@ export function AdminLicense() {
           </tbody>
         </table>
       )}
-      {license.status !== 'unconfigured' && (
+      {(!ahead || license.installationId) && (
         <form onSubmit={(event) => void activate(event)}>
           <label>
-            ต่ออายุหรือเปลี่ยน token key
+            {ahead ? 'เก็บ token key ไว้ล่วงหน้า' : 'ต่ออายุหรือเปลี่ยน token key'}
             <textarea rows={3} value={token} onChange={(event) => setToken(event.target.value)} placeholder="HR1...." spellCheck={false} autoComplete="off" />
           </label>
           <button type="submit" disabled={busy || !token.trim()}>{busy ? 'กำลังตรวจสอบ' : 'บันทึก token key'}</button>

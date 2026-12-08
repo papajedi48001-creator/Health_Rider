@@ -117,3 +117,32 @@ test('a new rider is refused once the license rider limit is reached', async () 
   countUsers.mockResolvedValue(2);
   await expect(assertRiderSeatAvailable(tx as never)).rejects.toThrow(/ไม่เกิน 2 คน/);
 });
+
+test('before licensing is switched on, an admin sees the installation ID and stores a key that opens the app once it is', async () => {
+  const signedKey = keys.publicBase64;
+  keys.publicBase64 = '';
+  try {
+    const { GET } = await import('@/app/api/admin/license/route');
+    const { POST } = await import('@/app/api/license/route');
+    currentSession.mockResolvedValue(admin);
+
+    const before = await (await GET(request('/api/admin/license', 'GET'))).json();
+    expect(before.license).toMatchObject({ status: 'unconfigured', locked: false, installationId });
+    expect(before.storedKey).toBeNull();
+
+    // Nobody signed in may store a key while the app is open.
+    currentSession.mockResolvedValue(null);
+    expect((await POST(request('/api/license', 'POST', { token: token({}) }))).status).toBe(401);
+    currentSession.mockResolvedValue(admin);
+    expect((await POST(request('/api/license', 'POST', { token: token({ installationId: 'HR-0000-0000-0000' }) }))).status).toBe(422);
+    expect((await POST(request('/api/license', 'POST', { token: token({}) }))).status).toBe(200);
+    expect(createAudit.mock.calls.at(-1)?.[0].data).toMatchObject({ action: 'license.activated', newValues: expect.objectContaining({ aheadOfTime: true }) });
+
+    const after = await (await GET(request('/api/admin/license', 'GET'))).json();
+    expect(after.storedKey).toMatchObject({ keyId: 'HRL-2569-0001', plan: 'yearly' });
+  } finally {
+    keys.publicBase64 = signedKey;
+  }
+  const { currentLicense } = await import('@/license/license-store');
+  expect(await currentLicense()).toMatchObject({ status: 'active', locked: false, installationId });
+});

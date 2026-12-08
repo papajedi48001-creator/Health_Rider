@@ -3,7 +3,7 @@ import { getSessionFromRequest } from '@/auth/current-session';
 import { requireRole } from '@/auth/require-role';
 import { db } from '@/lib/db';
 import { handleRoute } from '@/lib/route';
-import { activeRiderWhere, currentLicense, deliveriesThisMonth } from '@/license/license-store';
+import { activeRiderWhere, currentLicense, deliveriesThisMonth, preparedLicense } from '@/license/license-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +16,8 @@ export async function GET(request: NextRequest) {
       db.user.count({ where: activeRiderWhere }),
       deliveriesThisMonth(),
     ]);
-    return NextResponse.json({ license, activeRiders, deliveriesThisMonth: deliveries });
+    // While licensing is off the page still shows the installation ID and any key stored ahead of time.
+    const prepared = license.status === 'unconfigured' ? await preparedLicense() : null;
+    return NextResponse.json({ license: prepared ? { ...license, installationId: prepared.installationId } : license, storedKey: prepared?.storedKey ?? null, activeRiders, deliveriesThisMonth: deliveries });
   });
 }
