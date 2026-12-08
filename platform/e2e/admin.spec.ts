@@ -102,6 +102,8 @@ test('admin moves between settings sections with the tabs at the top', async ({ 
   await expect(page.getByRole('heading', { name: 'License' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ตั้งค่าพื้นฐาน' })).toBeHidden();
   await expect(page).toHaveURL(/#settings-license$/);
+  await expect(page.getByRole('link', { name: '085-228-7387' })).toHaveAttribute('href', 'tel:0852287387');
+  await expect(page.getByRole('link', { name: 'jacky.hokk' })).toHaveAttribute('href', 'https://www.facebook.com/jacky.hokk');
 
   // The address keeps the tab, so a reload or a shared link opens the same section.
   await page.reload();
