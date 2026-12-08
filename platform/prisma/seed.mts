@@ -8,6 +8,9 @@ import { createPrismaClient } from '../src/lib/prisma-client.mjs';
 // UAT accounts belong to the hospital itself so they never hit the missing-รพ.สต. prompt.
 const uatHealthCenter = 'รพ.วาริชภูมิ';
 
+// The UAT hospital's health centers. A fresh installation starts with none (see the 20261208120000 migration).
+const uatHealthCenters = ['PCU รพ.วาริชภูมิ', 'รพ.วาริชภูมิ', 'รพ.สต.คำบิด', 'รพ.สต.จำปาทอง', 'รพ.สต.ดงคำโพธิ์', 'รพ.สต.ดอนยาวใหญ่', 'รพ.สต.ดอนส้มโฮง', 'รพ.สต.ตาดโพนไผ่', 'รพ.สต.ปลาโหล', 'รพ.สต.ภูวงน้อย', 'รพ.สต.หนองท่ม'];
+
 // `roles` lists every role held when there is more than the first one.
 type SeedAccount = { username: string; displayName: string; role: UserRole; roles?: UserRole[]; rider?: { riderCode: string; employmentCategory: EmploymentCategory } };
 
@@ -27,6 +30,10 @@ async function main() {
   const password = process.env.SEED_UAT_PASSWORD ?? '';
   if (password.length < 12) {
     throw new Error('SEED_UAT_PASSWORD must be set to at least 12 characters before seeding UAT accounts');
+  }
+
+  for (const name of uatHealthCenters) {
+    await prisma.healthCenter.upsert({ where: { name }, update: {}, create: { id: ulid(), name } });
   }
 
   const passwordHash = await bcrypt.hash(password, 12);

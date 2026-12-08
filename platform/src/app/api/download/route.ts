@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { LoginThrottle } from '@/auth/login-throttle';
 import { checkDownloadCode, installerFile } from '@/download/installer';
 import { withBasePath } from '@/lib/base-path';
+import { isLicensedEdition } from '@/lib/edition';
 import { clientAddress, isCrossSiteRequest } from '@/lib/request-origin';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,7 @@ function back(error: string) {
 
 // The form on /download posts the code here; a right code gets the installer zip.
 export async function POST(request: NextRequest) {
+  if (isLicensedEdition()) return NextResponse.json({ message: 'ไม่พบหน้านี้' }, { status: 404 });
   if (isCrossSiteRequest(request)) return NextResponse.json({ message: 'ไม่อนุญาตคำขอจากเว็บไซต์อื่น' }, { status: 403 });
   const address = clientAddress(request) ?? 'unknown';
   const now = Date.now();

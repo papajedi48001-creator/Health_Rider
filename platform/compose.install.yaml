@@ -56,6 +56,8 @@ services:
         condition: service_completed_successfully
     environment:
       NODE_ENV: production
+      # Hides Settings > Download and /download: only the vendor's server hands out the installer.
+      HEALTH_RIDER_EDITION: licensed
       DATABASE_URL: mysql://health_rider:${MARIADB_PASSWORD}@db:3306/health_rider
       AUTH_SECRET: ${AUTH_SECRET:?Run the installer, which sets AUTH_SECRET}
       EVIDENCE_STORAGE_PATH: /app/data/evidence
