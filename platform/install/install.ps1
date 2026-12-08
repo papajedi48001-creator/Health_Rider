@@ -1,0 +1,124 @@
+﻿# ติดตั้งหรืออัปเดต Health Rider บน Windows (Docker Desktop): ฐานข้อมูลเปล่า + บัญชี admin เริ่มต้น + HTTPS
+# ใช้: ดับเบิลคลิก install\install.cmd หรือ
+#   powershell -ExecutionPolicy Bypass -File install\install.ps1 [-HostName <IP หรือชื่อเครื่อง>] [-HttpsPort 443] [-Yes] [-SkipBuild]
+# -SkipBuild ใช้ image ที่เตรียมไว้แล้ว (เช่น โหลดจากไฟล์ด้วย docker load สำหรับเครื่องที่ไม่มีอินเทอร์เน็ต)
+# รันซ้ำในโฟลเดอร์ของเวอร์ชันใหม่เพื่ออัปเดต: ใช้ .env.install เดิม ข้อมูลเดิมอยู่ครบ ไม่สร้าง admin ซ้ำ
+param(
+  [string]$HostName = '',
+  [int]$HttpsPort = 443,
+  [switch]$Yes,
+  [switch]$SkipBuild
+)
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$OutputEncoding = [Text.Encoding]::UTF8
+Set-Location (Join-Path $PSScriptRoot '..')
+$EnvFile = '.env.install'
+$Project = 'health-rider'
+$NoBom = New-Object Text.UTF8Encoding($false)
+
+function Say($text) { Write-Host ''; Write-Host "==> $text" -ForegroundColor Cyan }
+function Die($text) { Write-Host ''; Write-Host "ผิดพลาด: $text" -ForegroundColor Red; exit 1 }
+function RandomText([int]$length, [string]$alphabet) {
+  $bytes = New-Object byte[] ($length * 2)
+  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  -join ($bytes[0..($length - 1)] | ForEach-Object { $alphabet[$_ % $alphabet.Length] })
+}
+# Runs docker with all output hidden and returns its exit code. Windows PowerShell 5.1 turns redirected
+# stderr from a native command into errors, which 'Stop' would make fatal, so relax it for this call.
+function DockerQuiet {
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { & docker @args *> $null } finally { $ErrorActionPreference = $previous }
+  return $LASTEXITCODE
+}
+function Compose { & docker compose -p $Project -f compose.install.yaml --env-file $EnvFile @args; if ($LASTEXITCODE -ne 0) { throw "docker compose $($args -join ' ') ไม่สำเร็จ" } }
+
+Say 'ตรวจ Docker Desktop'
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Die 'ไม่พบ docker ติดตั้ง Docker Desktop ก่อน (ดู docs\install\README.md)' }
+if ((DockerQuiet info) -ne 0) { Die 'เรียก Docker ไม่ได้ เปิด Docker Desktop ให้ขึ้นว่า Engine running ก่อน' }
+
+# The Windows machine GUID stands in for Linux's /etc/machine-id in the license installation ID.
+$guid = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography' -Name MachineGuid).MachineGuid
+if (-not $guid) { Die 'อ่าน MachineGuid ของ Windows ไม่ได้' }
+[IO.File]::WriteAllText((Join-Path (Get-Location) '.machine-id'), ($guid -replace '-', '').ToLower() + "`n", $NoBom)
+
+if (Test-Path $EnvFile) {
+  Say "พบ $EnvFile เดิม ใช้ค่าเดิม (อัปเดตเวอร์ชัน)"
+} else {
+  $detected = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+    Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notmatch 'vEthernet|WSL|Docker|Loopback' } |
+    Select-Object -First 1).IPAddress
+  $chosen = if ($HostName) { $HostName } elseif ($detected) { $detected } else { 'localhost' }
+  if (-not $HostName -and -not $Yes) {
+    $answer = Read-Host "IP หรือชื่อเครื่องที่มือถือและคอมพิวเตอร์ใช้เปิดระบบ [$chosen]"
+    if ($answer) { $chosen = $answer }
+  }
+  Say "สร้าง $EnvFile (รหัสผ่านฐานข้อมูลและ secret สุ่มใหม่)"
+  $alnum = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+  $lines = @(
+    "# สร้างโดย install\install.ps1 เมื่อ $(Get-Date -Format 'yyyy-MM-dd HH:mm') ห้ามส่งไฟล์นี้ให้ใคร และสำรองไว้คู่กับข้อมูล",
+    "MARIADB_PASSWORD=$(RandomText 32 $alnum)",
+    "MARIADB_ROOT_PASSWORD=$(RandomText 32 $alnum)",
+    "AUTH_SECRET=$(RandomText 64 $alnum)",
+    "HTTPS_HOST=$chosen",
+    "HTTPS_PORT=$HttpsPort",
+    'WEB_PORT=3000',
+    'DOCKER_SUBNET=10.250.252.0/24',
+    'MACHINE_ID_FILE=./.machine-id',
+    'HOS_DATABASE_URL=',
+    'HOS_ELIGIBLE_ITEM_CODES='
+  )
+  [IO.File]::WriteAllText((Join-Path (Get-Location) $EnvFile), ($lines -join "`n") + "`n", $NoBom)
+}
+
+$settings = @{}
+Get-Content $EnvFile | Where-Object { $_ -match '^[A-Z_]+=' } | ForEach-Object { $name, $value = $_ -split '=', 2; $settings[$name] = $value }
+$webPort = if ($settings['WEB_PORT']) { $settings['WEB_PORT'] } else { '3000' }
+
+Say 'สร้างและเริ่มระบบ (ครั้งแรกใช้เวลา 5-15 นาที)'
+if ($SkipBuild) { Compose up -d } else { Compose up -d --build }
+
+Say 'รอให้ระบบพร้อม'
+$ready = $false
+for ($i = 0; $i -lt 90; $i++) {
+  try { Invoke-RestMethod "http://127.0.0.1:$webPort/api/version" -TimeoutSec 5 | Out-Null; $ready = $true; break } catch { Start-Sleep -Seconds 2 }
+}
+if (-not $ready) { Compose logs --tail 40 migrate web; Die 'ระบบไม่ตอบภายใน 3 นาที ดู log ด้านบน' }
+
+Say 'สร้างบัญชีผู้ดูแลระบบเริ่มต้น'
+$adminPassword = RandomText 16 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
+$created = (Compose run --rm -T -e INITIAL_ADMIN_USERNAME=admin -e "INITIAL_ADMIN_PASSWORD=$adminPassword" migrate npm run --silent db:create-admin) -join "`n"
+Write-Host $created
+
+# Phones trust the HTTPS certificate once this root certificate is installed on them.
+DockerQuiet compose -p $Project -f compose.install.yaml --env-file $EnvFile cp https:/data/caddy/pki/authorities/local/root.crt ./health-rider-root-ca.crt | Out-Null
+
+# Let phones and other computers reach HTTPS through Windows Firewall (needs an administrator window).
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$httpsPort = $settings['HTTPS_PORT']
+if ($admin -and -not (Get-NetFirewallRule -DisplayName 'Health Rider HTTPS' -ErrorAction SilentlyContinue)) {
+  New-NetFirewallRule -DisplayName 'Health Rider HTTPS' -Direction Inbound -Protocol TCP -LocalPort $httpsPort -Action Allow -Profile Domain,Private | Out-Null
+}
+
+$version = try { (Invoke-RestMethod "http://127.0.0.1:$webPort/api/version").release } catch { '?' }
+$suffix = if ($httpsPort -eq '443') { '' } else { ":$httpsPort" }
+Write-Host ''
+Write-Host '============================================================'
+Write-Host " ติดตั้ง Health Rider เวอร์ชัน $version เรียบร้อย" -ForegroundColor Green
+Write-Host '============================================================'
+Write-Host " เปิดระบบ:  https://$($settings['HTTPS_HOST'])$suffix"
+if ($created -match '(?m)^Created admin account') {
+  Write-Host ' บัญชีผู้ดูแลระบบ:  admin'
+  Write-Host " รหัสผ่านชั่วคราว:  $adminPassword" -ForegroundColor Yellow
+  Write-Host '   (เข้าครั้งแรกระบบจะให้ตั้งรหัสใหม่ รหัสนี้แสดงครั้งเดียว จดไว้ก่อนปิดหน้าต่าง)'
+} else {
+  Write-Host ' บัญชีผู้ดูแลระบบ:  ใช้บัญชีเดิม (มี admin อยู่แล้ว)'
+}
+if (-not $admin) { Write-Host " ถ้ามือถือเปิดไม่ได้: เปิด PowerShell แบบ Run as administrator แล้วรัน New-NetFirewallRule -DisplayName 'Health Rider HTTPS' -Direction Inbound -Protocol TCP -LocalPort $httpsPort -Action Allow" }
+Write-Host ''
+Write-Host ' ขั้นต่อไป'
+Write-Host ' 1. เปิดลิงก์ด้านบน จะเห็นกล่อง "เปิดใช้งานระบบ" พร้อม "รหัสเครื่อง" (HR-XXXX-XXXX-XXXX)'
+Write-Host ' 2. ส่งรหัสเครื่องให้ผู้พัฒนาเพื่อขอ token key แล้ววางในกล่องนั้น'
+Write-Host ' 3. ติดตั้งใบรับรอง health-rider-root-ca.crt ในโฟลเดอร์นี้ลงมือถือไรเดอร์ (ดูคู่มือ)'
+Write-Host '============================================================'

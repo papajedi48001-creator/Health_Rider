@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# ติดตั้งหรืออัปเดต Health Rider บน Linux (Docker): ฐานข้อมูลเปล่า + บัญชี admin เริ่มต้น + HTTPS
+# ใช้: sudo ./install/install.sh [--host <IP หรือชื่อเครื่อง>] [--https-port 443] [--yes] [--skip-build]
+# --skip-build ใช้ image ที่เตรียมไว้แล้ว (เช่น โหลดจากไฟล์ด้วย docker load สำหรับเครื่องที่ไม่มีอินเทอร์เน็ต)
+# รันซ้ำในโฟลเดอร์ของเวอร์ชันใหม่เพื่ออัปเดต: ใช้ .env.install เดิม ข้อมูลเดิมอยู่ครบ ไม่สร้าง admin ซ้ำ
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+ENV_FILE=.env.install
+PROJECT=health-rider
+HOST_ARG=""
+HTTPS_PORT_ARG=""
+ASSUME_YES=0
+BUILD=--build
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --host) HOST_ARG="${2:-}"; shift 2 ;;
+    --https-port) HTTPS_PORT_ARG="${2:-}"; shift 2 ;;
+    --yes|-y) ASSUME_YES=1; shift ;;
+    --skip-build) BUILD=""; shift ;;
+    -h|--help) sed -n '2,5p' "$0"; exit 0 ;;
+    *) echo "ไม่รู้จักตัวเลือก $1" >&2; exit 2 ;;
+  esac
+done
+
+say() { printf '\n==> %s\n' "$*"; }
+die() { printf '\nผิดพลาด: %s\n' "$*" >&2; exit 1; }
+# Random text of length $1 from the characters in $2. Reads a fixed amount, so no pipe is cut short (pipefail).
+random() {
+  local text=""
+  while [ "${#text}" -lt "$1" ]; do text+="$(head -c 1024 /dev/urandom | LC_ALL=C tr -dc "$2")"; done
+  printf '%s' "${text:0:$1}"
+}
+
+say "ตรวจ Docker"
+command -v docker >/dev/null || die "ไม่พบ docker ติดตั้ง Docker Engine ก่อน (ดู docs/install/README.md)"
+docker compose version >/dev/null 2>&1 || die "ไม่พบ docker compose v2 ติดตั้ง docker-compose-plugin ก่อน"
+docker info >/dev/null 2>&1 || die "เรียก Docker ไม่ได้ รันด้วย sudo หรือเพิ่มผู้ใช้เข้ากลุ่ม docker และตรวจว่า dockerd ทำงานอยู่"
+[ -s /etc/machine-id ] || die "ไม่พบ /etc/machine-id (ใช้สร้างรหัสเครื่องสำหรับ license) สร้างด้วย: sudo systemd-machine-id-setup"
+
+if [ -f "$ENV_FILE" ]; then
+  say "พบ $ENV_FILE เดิม ใช้ค่าเดิม (อัปเดตเวอร์ชัน)"
+else
+  detected="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  host="${HOST_ARG:-${detected:-localhost}}"
+  if [ -z "$HOST_ARG" ] && [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
+    read -r -p "IP หรือชื่อเครื่องที่มือถือและคอมพิวเตอร์ใช้เปิดระบบ [$host]: " answer
+    host="${answer:-$host}"
+  fi
+  https_port="${HTTPS_PORT_ARG:-443}"
+  say "สร้าง $ENV_FILE (รหัสผ่านฐานข้อมูลและ secret สุ่มใหม่)"
+  umask 077
+  cat > "$ENV_FILE" <<CONF
+# สร้างโดย install/install.sh เมื่อ $(date '+%Y-%m-%d %H:%M') ห้ามส่งไฟล์นี้ให้ใคร และสำรองไว้คู่กับข้อมูล
+MARIADB_PASSWORD=$(random 32 'A-Za-z0-9')
+MARIADB_ROOT_PASSWORD=$(random 32 'A-Za-z0-9')
+AUTH_SECRET=$(random 64 'A-Za-z0-9')
+HTTPS_HOST=$host
+HTTPS_PORT=$https_port
+WEB_PORT=3000
+DOCKER_SUBNET=10.250.252.0/24
+MACHINE_ID_FILE=/etc/machine-id
+HOS_DATABASE_URL=
+HOS_ELIGIBLE_ITEM_CODES=
+CONF
+  chmod 600 "$ENV_FILE"
+fi
+
+# shellcheck disable=SC1090
+set -a; . "./$ENV_FILE"; set +a
+compose() { docker compose -p "$PROJECT" -f compose.install.yaml --env-file "$ENV_FILE" "$@"; }
+
+say "สร้างและเริ่มระบบ (ครั้งแรกใช้เวลา 5-15 นาที)"
+compose up -d $BUILD
+
+say "รอให้ระบบพร้อม"
+ready=0
+for _ in $(seq 1 90); do
+  if curl -fsS "http://127.0.0.1:${WEB_PORT:-3000}/api/version" >/dev/null 2>&1; then ready=1; break; fi
+  sleep 2
+done
+[ "$ready" -eq 1 ] || { compose logs --tail 40 migrate web; die "ระบบไม่ตอบภายใน 3 นาที ดู log ด้านบน"; }
+
+say "สร้างบัญชีผู้ดูแลระบบเริ่มต้น"
+admin_password="$(random 16 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789')"
+created="$(compose run --rm -T -e INITIAL_ADMIN_USERNAME=admin -e INITIAL_ADMIN_PASSWORD="$admin_password" migrate npm run --silent db:create-admin)"
+echo "$created"
+
+# Phones trust the HTTPS certificate once this root certificate is installed on them.
+compose cp https:/data/caddy/pki/authorities/local/root.crt ./health-rider-root-ca.crt >/dev/null 2>&1 && chmod 644 ./health-rider-root-ca.crt || true
+
+port_suffix=""
+[ "${HTTPS_PORT:-443}" = "443" ] || port_suffix=":${HTTPS_PORT}"
+version="$(curl -fsS "http://127.0.0.1:${WEB_PORT:-3000}/api/version" | sed -n 's/.*"release":"\([^"]*\)".*/\1/p')"
+
+cat <<DONE
+
+============================================================
+ ติดตั้ง Health Rider เวอร์ชัน ${version:-?} เรียบร้อย
+============================================================
+ เปิดระบบ:  https://${HTTPS_HOST}${port_suffix}
+DONE
+if printf '%s' "$created" | grep -q '^Created admin account'; then
+  cat <<DONE
+ บัญชีผู้ดูแลระบบ:  admin
+ รหัสผ่านชั่วคราว:  ${admin_password}
+   (เข้าครั้งแรกระบบจะให้ตั้งรหัสใหม่ รหัสนี้แสดงครั้งเดียว จดไว้ก่อนปิดหน้าต่าง)
+DONE
+else
+  echo " บัญชีผู้ดูแลระบบ:  ใช้บัญชีเดิม (มี admin อยู่แล้ว)"
+fi
+cat <<DONE
+
+ ขั้นต่อไป
+ 1. เปิดลิงก์ด้านบน จะเห็นกล่อง "เปิดใช้งานระบบ" พร้อม "รหัสเครื่อง" (HR-XXXX-XXXX-XXXX)
+ 2. ส่งรหัสเครื่องให้ผู้พัฒนาเพื่อขอ token key แล้ววางในกล่องนั้น
+ 3. ติดตั้งใบรับรอง health-rider-root-ca.crt ในโฟลเดอร์นี้ลงมือถือไรเดอร์ (ดูคู่มือ)
+============================================================
+DONE

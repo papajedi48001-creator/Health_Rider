@@ -14,6 +14,7 @@
     "test:e2e": "playwright test",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "node prisma/seed.mts",
+    "db:create-admin": "node prisma/create-admin.mts",
     "typecheck": "tsc --noEmit",
     "manual:pdf": "node scripts/build-manual-pdf.mts"
   },

@@ -1,0 +1,91 @@
+# A complete Health Rider for one hospital on one machine: its own MariaDB, the app, and HTTPS for rider phones.
+# Made by install/install.sh (Linux) or install/install.ps1 (Windows), which write .env.install with random
+# passwords; see docs/install/README.md. This edition has no automatic updater: a new version comes from the
+# vendor and is installed by running the installer again in the new version's folder.
+#   docker compose -p health-rider -f compose.install.yaml --env-file .env.install up -d --build
+services:
+  db:
+    image: mariadb:11.7
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: health_rider
+      MARIADB_USER: health_rider
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?Run the installer, which sets MARIADB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Run the installer, which sets MARIADB_ROOT_PASSWORD}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - health-rider-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+      args:
+        NEXT_PUBLIC_BASE_PATH: ""
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://health_rider:${MARIADB_PASSWORD}@db:3306/health_rider
+      EVIDENCE_STORAGE_PATH: /app/data/evidence
+    volumes:
+      - health-rider-evidence:/app/data/evidence
+
+  web:
+    build:
+      context: .
+      target: runtime
+      args:
+        NEXT_PUBLIC_BASE_PATH: ""
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: mysql://health_rider:${MARIADB_PASSWORD}@db:3306/health_rider
+      AUTH_SECRET: ${AUTH_SECRET:?Run the installer, which sets AUTH_SECRET}
+      EVIDENCE_STORAGE_PATH: /app/data/evidence
+      HOS_DATABASE_URL: ${HOS_DATABASE_URL:-}
+      HOS_ELIGIBLE_ITEM_CODES: ${HOS_ELIGIBLE_ITEM_CODES:-}
+    ports:
+      # Plain HTTP for this machine only (the installer checks it here); everyone else uses HTTPS below.
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    volumes:
+      - health-rider-evidence:/app/data/evidence
+      # Part of the installation ID the license key is issued for (src/license/installation.ts). Linux uses
+      # /etc/machine-id; the Windows installer writes .machine-id from the Windows machine GUID.
+      - ${MACHINE_ID_FILE:-/etc/machine-id}:/etc/host-machine-id:ro
+
+  https:
+    image: caddy:2.8
+    restart: unless-stopped
+    depends_on:
+      - web
+    environment:
+      HTTPS_HOST: ${HTTPS_HOST:?Run the installer, which sets HTTPS_HOST to this machine's IP or name}
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - health-rider-caddy:/data
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DOCKER_SUBNET:-10.250.252.0/24}
+
+volumes:
+  health-rider-db:
+  health-rider-evidence:
+  health-rider-caddy:
