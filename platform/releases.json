@@ -2,6 +2,17 @@
   "rollbackFloor": "1.0.0",
   "releases": [
     {
+      "version": "1.22.0",
+      "releasedAt": "2026-12-08T19:30:00+07:00",
+      "title": "ติดตั้งใต้โดเมนของหน่วยงานผ่าน reverse proxy พร้อมคู่มือ production",
+      "schemaChange": false,
+      "whatsNew": [
+        "ตัวติดตั้งมีโหมดโดเมน: Windows ใช้ -PublicUrl และ Linux ใช้ --public-url เช่น https://<โดเมนของหน่วยงาน>/health-rider ระบบจะ build ใต้ path นั้น เปิดพอร์ต 3000 ให้ reverse proxy และปิด HTTPS ในตัว",
+        "คู่มือติดตั้งเพิ่มหัวข้อ \"ติดตั้งใต้โดเมนของหน่วยงาน\" ทีละขั้น: firewall ให้เฉพาะ reverse proxy, ตัวอย่างการตั้ง nginx, Apache และ IIS, วิธีตรวจ, checklist ก่อนเปิดใช้จริง และการเปลี่ยนจากแบบ LAN",
+        "ในโหมดโดเมนไรเดอร์ไม่ต้องติดตั้งใบรับรองในมือถือ และใช้งานนอกโรงพยาบาลได้"
+      ]
+    },
+    {
       "version": "1.21.1",
       "releasedAt": "2026-12-08T18:10:00+07:00",
       "title": "ตัวติดตั้งตรวจวงเครือข่าย Docker ซ้ำ และคู่มือไม่ระบุ IP ตายตัว",
