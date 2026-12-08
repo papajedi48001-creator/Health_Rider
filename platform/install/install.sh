@@ -54,6 +54,16 @@ if [ -n "$PUBLIC_URL_ARG" ]; then
   printf '%s' "$base_path" | grep -Eq '^(/[A-Za-z0-9._-]+)*$' || die "path ใน --public-url ใช้ได้เฉพาะ a-z 0-9 . _ - เช่น /health-rider"
 fi
 
+# A database from an earlier install keeps that install's passwords; a new .env.install would not match them.
+if [ ! -f "$ENV_FILE" ] && docker volume inspect "${PROJECT}_health-rider-db" >/dev/null 2>&1; then
+  die "เครื่องนี้มีฐานข้อมูล Health Rider ของการติดตั้งครั้งก่อนอยู่แล้ว แต่โฟลเดอร์นี้ไม่มี $ENV_FILE ที่ใช้กับฐานข้อมูลนั้น
+    ใช้ข้อมูลเดิม (อัปเดตเวอร์ชัน): คัดลอก $ENV_FILE จากโฟลเดอร์ platform ของเวอร์ชันเดิมมาไว้ที่นี่ แล้วรันตัวติดตั้งอีกครั้ง
+    เริ่มใหม่และลบข้อมูลเดิมทิ้งถาวร (บัญชีผู้ใช้ งานส่งยา และ license เดิมหายหมด ต้องขอ key ใหม่):
+      docker compose -p $PROJECT down
+      docker volume rm ${PROJECT}_health-rider-db ${PROJECT}_health-rider-evidence
+    แล้วรันตัวติดตั้งอีกครั้ง"
+fi
+
 if [ -f "$ENV_FILE" ]; then
   say "พบ $ENV_FILE เดิม ใช้ค่าเดิม (อัปเดตเวอร์ชัน)"
   [ -z "$public_url" ] || grep -q "^PUBLIC_URL=$public_url\$" "$ENV_FILE" || die "$ENV_FILE เดิมไม่ได้ตั้งไว้สำหรับ $public_url
@@ -122,7 +132,15 @@ if [ -n "$clash" ]; then
 fi
 
 say "สร้างและเริ่มระบบ (ครั้งแรกใช้เวลา 5-15 นาที)"
-compose up -d $BUILD
+if ! compose up -d $BUILD; then
+  compose logs --tail 30 migrate
+  if compose logs migrate 2>/dev/null | grep -q P1000; then
+    die "รหัสผ่านฐานข้อมูลใน $ENV_FILE ไม่ตรงกับฐานข้อมูลที่มีอยู่ในเครื่อง (ฐานข้อมูลมาจากการติดตั้งครั้งก่อน)
+    ใช้ข้อมูลเดิม: คัดลอก $ENV_FILE จากโฟลเดอร์ platform ของเวอร์ชันเดิมมาวางทับที่นี่ แล้วรันตัวติดตั้งอีกครั้ง
+    เริ่มใหม่และลบข้อมูลเดิมทิ้งถาวร (ต้องขอ license key ใหม่):  docker compose -p $PROJECT -f compose.install.yaml --env-file $ENV_FILE down -v  แล้วรันตัวติดตั้งอีกครั้ง"
+  fi
+  die "เริ่มระบบไม่สำเร็จ ดู log ด้านบน และหัวข้อแก้ปัญหาใน install/README.md"
+fi
 
 say "รอให้ระบบพร้อม"
 ready=0

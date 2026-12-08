@@ -53,6 +53,11 @@ if ($PublicUrl) {
   $domain = $Matches[1]; $basePath = $Matches[2]
 }
 
+# A database from an earlier install keeps that install's passwords; a new .env.install would not match them.
+if (-not (Test-Path $EnvFile) -and (DockerQuiet volume inspect "${Project}_health-rider-db") -eq 0) {
+  Die "เครื่องนี้มีฐานข้อมูล Health Rider ของการติดตั้งครั้งก่อนอยู่แล้ว แต่โฟลเดอร์นี้ไม่มี $EnvFile ที่ใช้กับฐานข้อมูลนั้น`n    ใช้ข้อมูลเดิม (อัปเดตเวอร์ชัน): คัดลอก $EnvFile และ .machine-id จากโฟลเดอร์ platform ของเวอร์ชันเดิมมาไว้ที่นี่ แล้วรันตัวติดตั้งอีกครั้ง`n    เริ่มใหม่และลบข้อมูลเดิมทิ้งถาวร (บัญชีผู้ใช้ งานส่งยา และ license เดิมหายหมด ต้องขอ key ใหม่):`n      docker compose -p $Project down`n      docker volume rm ${Project}_health-rider-db ${Project}_health-rider-evidence`n    แล้วรันตัวติดตั้งอีกครั้ง"
+}
+
 if (Test-Path $EnvFile) {
   Say "พบ $EnvFile เดิม ใช้ค่าเดิม (อัปเดตเวอร์ชัน)"
   if ($PublicUrl -and -not (Select-String -Path $EnvFile -Pattern ('^PUBLIC_URL=' + [regex]::Escape($PublicUrl) + '$') -Quiet)) {
@@ -128,7 +133,18 @@ if ($clash) {
 }
 
 Say 'สร้างและเริ่มระบบ (ครั้งแรกใช้เวลา 5-15 นาที)'
-if ($SkipBuild) { Compose up -d } else { Compose up -d --build }
+try {
+  if ($SkipBuild) { Compose up -d } else { Compose up -d --build }
+} catch {
+  $previous = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  & docker compose -p $Project -f compose.install.yaml --env-file $EnvFile logs --tail 30 migrate 2>&1 | Write-Host
+  $migrateLog = (& docker compose -p $Project -f compose.install.yaml --env-file $EnvFile logs migrate 2>&1) -join "`n"
+  $ErrorActionPreference = $previous
+  if ($migrateLog -match 'P1000') {
+    Die "รหัสผ่านฐานข้อมูลใน $EnvFile ไม่ตรงกับฐานข้อมูลที่มีอยู่ในเครื่อง (ฐานข้อมูลมาจากการติดตั้งครั้งก่อน)`n    ใช้ข้อมูลเดิม: คัดลอก $EnvFile และ .machine-id จากโฟลเดอร์ platform ของเวอร์ชันเดิมมาวางทับที่นี่ แล้วรันตัวติดตั้งอีกครั้ง`n    เริ่มใหม่และลบข้อมูลเดิมทิ้งถาวร (ต้องขอ license key ใหม่):  docker compose -p $Project -f compose.install.yaml --env-file $EnvFile down -v  แล้วรันตัวติดตั้งอีกครั้ง"
+  }
+  Die 'เริ่มระบบไม่สำเร็จ ดู log ด้านบน และหัวข้อแก้ปัญหาใน install\README.md'
+}
 
 Say 'รอให้ระบบพร้อม'
 $ready = $false
