@@ -18,6 +18,7 @@ let bin = '';
 
 const entry = (version: string, schemaChange = false) => ({
   version, releasedAt: '2026-11-09T01:00:00+07:00', title: `รุ่น ${version}`, whatsNew: [`มีอะไรใหม่ใน ${version}`], schemaChange,
+  ...(version === '1.1.0' ? { notes: [{ text: 'เฉพาะฉบับ license', editions: ['licensed'] }] } : {}),
 });
 
 function git(...args: string[]) {
@@ -97,6 +98,9 @@ test.skipIf(!hasPython)('reports the versions it can install and the one that ru
   expect(status.rollbackFloor).toBe('1.0.0');
   expect(status.releases.map((item: { version: string }) => item.version)).toEqual(['1.1.0', '1.0.0']);
   expect(status.releases[0].whatsNew).toEqual(['มีอะไรใหม่ใน 1.1.0']);
+  // Who a version is for passes through to the app, which checks it.
+  expect(status.releases[0].notes).toEqual([{ text: 'เฉพาะฉบับ license', editions: ['licensed'] }]);
+  expect(status.releases[1]).not.toHaveProperty('notes');
   expect(status.fetchError).toBeNull();
   // The web container's user (uid 1001) owns the shared folder; it has no matching group inside the container.
   if (process.getuid?.() === 0) expect(statSync(state).uid).toBe(1001);

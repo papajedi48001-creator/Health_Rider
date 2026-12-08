@@ -9,7 +9,8 @@ export type LicensePlan = 'monthly' | 'yearly' | 'lifetime';
 export type License = {
   keyId: string;
   product: 'health-rider';
-  licensee: { name: string };
+  // `code` is the licensee's facility code (รหัสสถานบริการ), in keys issued with one; releases can be aimed at it.
+  licensee: { name: string; code?: string };
   installationId: string;
   plan: LicensePlan;
   issuedAt: string;
@@ -82,6 +83,7 @@ function asLicense(value: Record<string, unknown>): License | null {
   if (value.v !== 1 || value.product !== 'health-rider') return null;
   if (typeof value.keyId !== 'string' || !value.keyId) return null;
   if (!licensee || typeof licensee.name !== 'string' || !licensee.name) return null;
+  if (licensee.code !== undefined && (typeof licensee.code !== 'string' || !/^[A-Za-z0-9-]{1,20}$/.test(licensee.code))) return null;
   if (typeof value.installationId !== 'string' || !isInstallationId(value.installationId)) return null;
   if (value.plan !== 'monthly' && value.plan !== 'yearly' && value.plan !== 'lifetime') return null;
   if (!isDate(value.issuedAt)) return null;
@@ -90,7 +92,7 @@ function asLicense(value: Record<string, unknown>): License | null {
   return {
     keyId: value.keyId,
     product: 'health-rider',
-    licensee: { name: licensee.name },
+    licensee: typeof licensee.code === 'string' ? { name: licensee.name, code: licensee.code.toUpperCase() } : { name: licensee.name },
     installationId: value.installationId,
     plan: value.plan,
     issuedAt: value.issuedAt,

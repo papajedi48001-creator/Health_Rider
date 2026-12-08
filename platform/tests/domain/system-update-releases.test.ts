@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import manifestJson from '../../releases.json';
 import { DomainError } from '@/domain/errors';
-import { compareVersions, firstUpdatableVersion, parseReleaseManifest, planVersionChange, type ReleaseManifest } from '@/domain/system-update/releases';
+import { audienceLabel, compareVersions, firstUpdatableVersion, parseReleaseManifest, planVersionChange, releasesFor, whatsNewFor, type ReleaseManifest, type Site } from '@/domain/system-update/releases';
 
 const release = (version: string, schemaChange = false) => ({
   version, releasedAt: '2026-11-09T01:00:00+07:00', title: `รุ่น ${version}`, whatsNew: ['แก้ไขเล็กน้อย'], schemaChange,
@@ -55,5 +55,57 @@ describe('planVersionChange', () => {
     expect(() => planVersionChange(manifest, '1.2.0', '1.2.0')).toThrow(/อยู่แล้ว/);
     expect(() => planVersionChange(manifest, '1.2.0', '1.3.0; rm -rf /')).toThrow(DomainError);
     expect(() => planVersionChange(manifest, null, '1.3.0')).toThrow(/ยังไม่ทราบเวอร์ชัน/);
+  });
+});
+
+describe('release audiences', () => {
+  const vendor: Site = { edition: 'vendor', customer: null };
+  const hospital: Site = { edition: 'licensed', customer: 'ea1109300' };
+  const other: Site = { edition: 'licensed', customer: 'EA0000001' };
+  const unnamed: Site = { edition: 'licensed', customer: null };
+  const manifest = parseReleaseManifest({
+    rollbackFloor: '1.0.0',
+    releases: [
+      release('1.0.0'),
+      { ...release('1.1.0'), audience: { editions: ['licensed'] } },
+      { ...release('1.2.0'), audience: { customers: ['EA1109300'] } },
+      {
+        ...release('1.3.0'),
+        notes: [{ text: 'สำหรับฉบับ license', editions: ['licensed'] }, { text: 'แก้ตามที่ รพ. ขอ', customers: ['ea1109300'] }, { text: 'เฉพาะเครื่องผู้พัฒนา', editions: ['vendor'] }],
+      },
+    ],
+  });
+
+  test('a release without an audience reaches every site, with only its shared lines', () => {
+    expect(manifest.releases.find((entry) => entry.version === '1.0.0')).toMatchObject({ audience: { editions: null, customers: null }, notes: [] });
+  });
+
+  test('each site sees the versions aimed at it', () => {
+    const versions = (site: Site) => releasesFor(manifest.releases, site).map((entry) => entry.version);
+    expect(versions(vendor)).toEqual(['1.3.0', '1.0.0']);
+    expect(versions(hospital)).toEqual(['1.3.0', '1.2.0', '1.1.0', '1.0.0']);
+    expect(versions(other)).toEqual(['1.3.0', '1.1.0', '1.0.0']);
+    expect(versions(unnamed)).toEqual(['1.3.0', '1.1.0', '1.0.0']);
+  });
+
+  test('each site reads the shared lines plus the lines aimed at it', () => {
+    const latest = manifest.releases[0]!;
+    expect(whatsNewFor(latest, hospital)).toEqual(['แก้ไขเล็กน้อย', 'สำหรับฉบับ license', 'แก้ตามที่ รพ. ขอ']);
+    expect(whatsNewFor(latest, other)).toEqual(['แก้ไขเล็กน้อย', 'สำหรับฉบับ license']);
+    expect(whatsNewFor(latest, vendor)).toEqual(['แก้ไขเล็กน้อย', 'เฉพาะเครื่องผู้พัฒนา']);
+  });
+
+  test('labels say who a version is for', () => {
+    expect(audienceLabel({ editions: null, customers: null })).toBeNull();
+    expect(audienceLabel({ editions: ['licensed'], customers: ['EA1109300'] })).toBe('เฉพาะฉบับ license · หน่วยงาน EA1109300');
+  });
+
+  test('refuses audiences it cannot match', () => {
+    const one = (extra: object) => ({ rollbackFloor: '1.0.0', releases: [{ ...release('1.0.0'), ...extra }] });
+    expect(() => parseReleaseManifest(one({ audience: { editions: ['hospital'] } }))).toThrow(/vendor and\/or licensed/);
+    expect(() => parseReleaseManifest(one({ audience: { customers: [] } }))).toThrow(/facility codes/);
+    expect(() => parseReleaseManifest(one({ audience: { customers: ['รพ.ตัวอย่าง'] } }))).toThrow(/facility codes/);
+    expect(() => parseReleaseManifest(one({ notes: [{ text: 'ทุกคน' }] }))).toThrow(/put lines for everyone in whatsNew/);
+    expect(() => parseReleaseManifest(one({ notes: [{ editions: ['vendor'] }] }))).toThrow(/text is required/);
   });
 });

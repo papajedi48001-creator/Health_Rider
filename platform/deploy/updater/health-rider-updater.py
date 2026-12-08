@@ -150,10 +150,15 @@ def parse_manifest(document: object) -> dict:
         if not isinstance(entry.get("releasedAt"), str) or not isinstance(entry.get("title"), str) \
                 or not isinstance(whats_new, list) or not whats_new or not all(isinstance(line, str) and line.strip() for line in whats_new):
             raise ValueError(f"releases[{index}] needs releasedAt, title and whatsNew")
-        releases.append({
+        release = {
             "version": entry["version"], "releasedAt": entry["releasedAt"], "title": entry["title"].strip(),
             "whatsNew": [line.strip() for line in whats_new], "schemaChange": entry.get("schemaChange") is True,
-        })
+        }
+        # Who the version is for: passed on as written; the app checks them (parseReleaseManifest).
+        for key in ("audience", "notes"):
+            if key in entry:
+                release[key] = entry[key]
+        releases.append(release)
     if floor not in seen:
         raise ValueError(f"rollbackFloor {floor} must be one of the releases")
     releases = [release for release in releases if version_key(release["version"]) >= version_key(floor)]

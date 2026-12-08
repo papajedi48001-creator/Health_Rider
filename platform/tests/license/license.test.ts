@@ -102,7 +102,10 @@ describe('token key', () => {
     run('customer', installationId, '--email', 'it@example.go.th', '--facility-code', 'ea1109300');
     expect(run('list')).toMatch(/โรงพยาบาลตัวอย่าง \(EA1109300\)\t.*คุณสมชาย 081-111-2222 it@example.go.th/);
 
-    run('renew', installationId, '--plan', 'lifetime');
+    // The facility code saved since the first key goes into the renewal, so releases can be aimed at this hospital.
+    const renewed = run('renew', installationId, '--plan', 'lifetime').trim().split('\n').at(-1) ?? '';
+    const key = readFileSync(path.join(dir, 'public-key.txt'), 'utf8').trim();
+    expect(parseTokenKey(renewed, { ...expect_, publicKeyBase64: key }).license?.licensee).toEqual({ name: 'โรงพยาบาลตัวอย่าง', code: 'EA1109300' });
     const first = /HRL-\d{4}-0001/.exec(run('history', installationId))?.[0] ?? '';
     run('revoke', first);
     const lines = run('history', installationId).trim().split('\n');

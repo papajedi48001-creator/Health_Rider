@@ -2,13 +2,15 @@ import { HeroBanner } from '@/brand/hero-banner';
 import { Icon } from '@/brand/icons';
 import { AdminUpdates } from '@/app/(staff)/admin/admin-updates';
 import { runningRelease } from '@/domain/system-update/bundled-release';
+import { whatsNewFor } from '@/domain/system-update/releases';
 import { isLicensedEdition } from '@/lib/edition';
 import { formatThaiDateTime } from '@/lib/labels';
+import { currentSite } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
 
-export default function AdminUpdatesPage() {
-  if (isLicensedEdition()) return <LicensedVersion />;
+export default async function AdminUpdatesPage() {
+  if (isLicensedEdition()) return <LicensedVersion lines={whatsNewFor(runningRelease, await currentSite())} />;
   return (
     <main>
       <HeroBanner title="อัปเดตระบบ" text="ดูว่าแต่ละเวอร์ชันมีอะไรใหม่ อัปเดตเป็นเวอร์ชันใหม่ หรือย้อนกลับเมื่อพบปัญหา" />
@@ -20,7 +22,7 @@ export default function AdminUpdatesPage() {
 
 // The licensed edition has no updater and no earlier versions to go back to: it shows the running version only,
 // and a new version comes from the vendor as a new installer.
-function LicensedVersion() {
+function LicensedVersion({ lines }: { lines: string[] }) {
   const release = runningRelease;
   return (
     <main>
@@ -34,7 +36,7 @@ function LicensedVersion() {
             <p className="muted"><Icon name="calendar" size={16} /> ออกเมื่อ {formatThaiDateTime(release.releasedAt)}</p>
             <p><strong>{release.title}</strong></p>
             <p className="muted">มีอะไรใหม่</p>
-            <ul className="bullet-list">{release.whatsNew.map((line) => <li key={line}>{line}</li>)}</ul>
+            <ul className="bullet-list">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
           </li>
         </ol>
       </section>

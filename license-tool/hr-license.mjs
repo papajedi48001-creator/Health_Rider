@@ -141,8 +141,10 @@ export function issue(files, { name, installationId, plan, start, maxRiders, max
   const details = cleanContact(contact);
   const ledger = readLedger(files);
   const from = start || bangkokToday();
+  // The facility code goes into the key too, so releases can be aimed at this hospital (releases.json audience).
+  const licensee = details.facilityCode ? { name: name.trim(), code: details.facilityCode } : { name: name.trim() };
   const entry = record(files, ledger, {
-    v: 1, product: 'health-rider', keyId: nextKeyId(ledger), licensee: { name: name.trim() }, installationId: id, plan,
+    v: 1, product: 'health-rider', keyId: nextKeyId(ledger), licensee, installationId: id, plan,
     issuedAt: bangkokToday(), expiresAt: endFor(plan, from),
     maxRiders: parseLimit(maxRiders, 'จำนวนไรเดอร์'), maxDeliveriesPerMonth: parseLimit(maxDeliveries, 'งานส่งต่อเดือน'),
   });
@@ -158,8 +160,11 @@ export function renew(files, installationId, { plan, maxRiders, maxDeliveries } 
   const nextPlan = plan || last.plan;
   if (!plans[nextPlan]) fail('ประเภทต้องเป็น monthly, yearly หรือ lifetime');
   const start = !last.expiresAt || last.expiresAt < bangkokToday() ? bangkokToday() : addDays(last.expiresAt, 1);
+  // A facility code saved since the last key (customer --facility-code) is carried into the new one.
+  const code = readJson(files.contacts, {})[last.installationId]?.facilityCode;
+  const licensee = code ? { name: last.licensee.name, code } : { name: last.licensee.name };
   return record(files, ledger, {
-    v: 1, product: 'health-rider', keyId: nextKeyId(ledger), licensee: last.licensee, installationId: last.installationId, plan: nextPlan,
+    v: 1, product: 'health-rider', keyId: nextKeyId(ledger), licensee, installationId: last.installationId, plan: nextPlan,
     issuedAt: bangkokToday(), expiresAt: endFor(nextPlan, start),
     maxRiders: maxRiders === undefined ? last.maxRiders : parseLimit(maxRiders, 'จำนวนไรเดอร์'),
     maxDeliveriesPerMonth: maxDeliveries === undefined ? last.maxDeliveriesPerMonth : parseLimit(maxDeliveries, 'งานส่งต่อเดือน'),
