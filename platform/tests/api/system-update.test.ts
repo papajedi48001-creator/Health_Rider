@@ -100,6 +100,15 @@ test('refuses to change versions while the host is silent or busy', async () => 
   expect((await POST(request('POST', { action: 'change', version: '1.2.0', reason: 'x' }))).status).toBe(409);
 });
 
+test('a long build does not read as a silent updater, but a running job silent past the build limit does', async () => {
+  const { GET } = await import('@/app/api/admin/system-update/route');
+  const job = { id: 'job-1', action: 'update', version: '1.2.0', from: '1.1.0', state: 'running', step: 'สร้างและเริ่มระบบใหม่ (ใช้เวลาหลายนาที)' };
+  await hostReports({ job, checkedAt: new Date(Date.now() - 12 * 60_000).toISOString() });
+  expect((await (await GET(request('GET'))).json()).updater.reporting).toBe(true);
+  await hostReports({ job, checkedAt: new Date(Date.now() - 45 * 60_000).toISOString() });
+  expect((await (await GET(request('GET'))).json()).updater.reporting).toBe(false);
+});
+
 test('a waiting request can be cancelled', async () => {
   const { POST, DELETE } = await import('@/app/api/admin/system-update/route');
   await hostReports();

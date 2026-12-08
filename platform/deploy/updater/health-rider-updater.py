@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -36,7 +37,7 @@ HARD_FLOOR = "1.0.0"
 # Raised whenever this script or its systemd units change. After an update, a checked-out updater with a
 # higher revision replaces the installed one, so no one has to run install.sh again. A rollback never
 # installs an older updater. Version 1.0.0 shipped revision 1 (it has no such line).
-UPDATER_REVISION = 2
+UPDATER_REVISION = 3
 VERSION = re.compile(r"^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$")
 TAG = re.compile(r"^v((0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3}))$")
 MANIFEST_PATH = "platform/releases.json"
@@ -297,7 +298,7 @@ class Updater:
             self.step(job, f"ดึงโค้ดเวอร์ชัน {job['version']}")
             git(cfg, "checkout", "--quiet", "--detach", self.tags[job["version"]])
             self.step(job, "สร้างและเริ่มระบบใหม่ (ใช้เวลาหลายนาที)")
-            compose_up(cfg)
+            compose_up(cfg, self.save)
             self.step(job, "ตรวจว่าระบบเวอร์ชันใหม่เปิดได้")
             wait_for_release(cfg, job["version"])
         except Exception as error:  # noqa: BLE001 - every failure must end in a rollback attempt and a record
@@ -306,7 +307,7 @@ class Updater:
             try:
                 self.step(job, f"กลับไปเวอร์ชันเดิม {job['from']}")
                 git(cfg, "checkout", "--quiet", "--force", "--detach", previous_sha)
-                compose_up(cfg)
+                compose_up(cfg, self.save)
                 if job["from"]:
                     wait_for_release(cfg, job["from"])
                 self.finish(job, "failed", f"{reason} · กลับไปใช้เวอร์ชัน {job['from']} แล้ว")
@@ -340,14 +341,34 @@ def parse_time(value: str) -> float:
 
 # ---------------------------------------------------------------- docker, health and backup
 
-def compose_up(cfg: Config) -> None:
-    result = subprocess.run(
-        [cfg.docker, "compose", "-f", cfg.compose_file, "--env-file", cfg.env_file, "up", "-d", "--build", "--remove-orphans"],
-        cwd=cfg.compose_dir, capture_output=True, text=True, timeout=1800,
-    )
-    if result.returncode != 0:
-        tail = (result.stderr or result.stdout).strip().splitlines()[-6:]
-        raise RuntimeError("docker compose up ไม่สำเร็จ: " + " | ".join(tail)[:400])
+COMPOSE_TIMEOUT = 1800
+HEARTBEAT_SECONDS = float(os.environ.get("HR_HEARTBEAT_SECONDS", "30"))
+
+
+def compose_up(cfg: Config, heartbeat=None) -> None:
+    """Builds and starts the stack. A build takes minutes, so `heartbeat` (the status save) runs every
+    30 seconds meanwhile; otherwise the update page would call the updater silent mid-build."""
+    with tempfile.TemporaryFile(mode="w+") as output:
+        process = subprocess.Popen(
+            [cfg.docker, "compose", "-f", cfg.compose_file, "--env-file", cfg.env_file, "up", "-d", "--build", "--remove-orphans"],
+            cwd=cfg.compose_dir, stdout=output, stderr=subprocess.STDOUT, text=True,
+        )
+        deadline = time.time() + COMPOSE_TIMEOUT
+        while True:
+            try:
+                process.wait(timeout=HEARTBEAT_SECONDS)
+                break
+            except subprocess.TimeoutExpired:
+                if time.time() >= deadline:
+                    process.kill()
+                    process.wait()
+                    raise RuntimeError(f"docker compose up ไม่เสร็จภายใน {COMPOSE_TIMEOUT // 60} นาที")
+                if heartbeat:
+                    heartbeat()
+        if process.returncode != 0:
+            output.seek(0)
+            tail = output.read().strip().splitlines()[-6:]
+            raise RuntimeError("docker compose up ไม่สำเร็จ: " + " | ".join(tail)[:400])
 
 
 def wait_for_release(cfg: Config, version: str) -> None:
