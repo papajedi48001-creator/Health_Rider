@@ -35,7 +35,8 @@ function Block({ block }: { block: ManualBlock }) {
 function Shot({ src, caption, phone }: { src: string; caption: string; phone?: boolean }) {
   return (
     <figure className={phone ? 'manual-shot manual-shot-phone' : 'manual-shot'}>
-      <img src={withBasePath(`/manual/img/${src}.jpg`)} alt={caption} loading="lazy" />
+      {/* Fixed sizes keep the page height steady while lazy pictures load (every screenshot has one of these two sizes). */}
+      <img src={withBasePath(`/manual/img/${src}.jpg`)} alt={caption} loading="lazy" width={phone ? 640 : 1600} height={phone ? 1313 : 1000} />
       <figcaption>{caption}</figcaption>
     </figure>
   );

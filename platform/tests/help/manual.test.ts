@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { existsSync as exists } from 'node:fs';
 import { manual, manualBook, manualFor } from '@/help/manual';
 
 describe('user manual', () => {
@@ -21,7 +20,16 @@ describe('user manual', () => {
     const pictures = manual.flatMap((section) => [...section.blocks, ...(section.parts ?? []).flatMap((part) => part.blocks)])
       .flatMap((block) => (block.kind === 'image' ? [block.src] : block.kind === 'phones' ? block.items.map((item) => item.src) : []));
     expect(pictures.length).toBeGreaterThan(30);
-    for (const src of pictures) expect(exists(`public/manual/img/${src}.jpg`), src).toBe(true);
+    for (const src of pictures) expect(existsSync(`public/manual/img/${src}.jpg`), src).toBe(true);
+  });
+
+  it('keeps every screenshot at the size the /help page reserves for it', () => {
+    for (const section of manual) {
+      for (const block of [...section.blocks, ...(section.parts ?? []).flatMap((part) => part.blocks)]) {
+        const shots = block.kind === 'image' ? [{ src: block.src, phone: false }] : block.kind === 'phones' ? block.items.map((item) => ({ src: item.src, phone: true })) : [];
+        for (const { src, phone } of shots) expect(jpegSize(`public/manual/img/${src}.jpg`), src).toEqual(phone ? [640, 1313] : [1600, 1000]);
+      }
+    }
   });
 
   it('closes every bold marker', () => {
@@ -39,3 +47,16 @@ describe('manual PDF', () => {
     expect(existsSync('public/manual/health-rider-admin-manual.pdf')).toBe(true);
   });
 });
+
+// Width and height from a JPEG's start-of-frame marker.
+function jpegSize(file: string): [number, number] {
+  const data = readFileSync(file);
+  let at = 2;
+  while (at < data.length) {
+    const marker = data[at + 1];
+    const length = data.readUInt16BE(at + 2);
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return [data.readUInt16BE(at + 7), data.readUInt16BE(at + 5)];
+    at += 2 + length;
+  }
+  throw new Error(`no size in ${file}`);
+}
