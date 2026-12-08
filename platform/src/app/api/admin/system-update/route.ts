@@ -5,7 +5,7 @@ import { audit } from '@/domain/audit/write-audit-event';
 import { newPublicId } from '@/domain/delivery/status';
 import { DomainError } from '@/domain/errors';
 import { bundledManifest, runningRelease } from '@/domain/system-update/bundled-release';
-import { compareVersions, firstUpdatableVersion, planVersionChange, type ReleaseManifest } from '@/domain/system-update/releases';
+import { compareVersions, firstUpdatableVersion, planVersionChange, type Release, type ReleaseManifest } from '@/domain/system-update/releases';
 import { cancelUpdaterRequest, readUpdaterState, updaterStatePath, writeUpdaterRequest, type UpdaterState } from '@/domain/system-update/updater-channel';
 import { db } from '@/lib/db';
 import { isLicensedEdition } from '@/lib/edition';
@@ -20,13 +20,21 @@ const noStore = { 'Cache-Control': 'no-store, max-age=0' };
 // versions newer than this build); before the host has reported, this build's own manifest is shown.
 function installable(state: UpdaterState): ReleaseManifest {
   const host = state.status;
-  if (host?.rollbackFloor && host.releases.length > 0) return { rollbackFloor: host.rollbackFloor, releases: host.releases };
+  if (host?.rollbackFloor && host.releases.length > 0) return { rollbackFloor: host.rollbackFloor, releases: host.releases.map(withKnownAudience) };
   return bundledManifest;
 }
 
 // The licensed edition has no updater: it is updated by running a new installer.
 function requireUpdaterEdition() {
   if (isLicensedEdition()) throw new DomainError('ฉบับ license อัปเดตด้วยการรันตัวติดตั้งเวอร์ชันใหม่', 404);
+}
+
+// An updater installed before releases had audiences passes on only the shared fields; fill them in from this
+// build's own manifest for the versions it knows.
+function withKnownAudience(release: Release): Release {
+  if (release.audience.editions || release.audience.customers || release.notes.length) return release;
+  const known = bundledManifest.releases.find((entry) => entry.version === release.version);
+  return known ? { ...release, audience: known.audience, notes: known.notes } : release;
 }
 
 function view(state: UpdaterState) {

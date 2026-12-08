@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '@/brand/icons';
 import { callApi } from '@/lib/api-client';
 import { formatThaiDateTime } from '@/lib/labels';
-import { compareVersions, type Release } from '@/domain/system-update/releases';
+import { audienceLabel, compareVersions, type Release } from '@/domain/system-update/releases';
 import type { UpdaterJob, UpdaterRequest } from '@/domain/system-update/updater-channel';
 
 type ListedRelease = Release & { relation: 'current' | 'newer' | 'older' };
@@ -130,7 +130,10 @@ export function AdminUpdates() {
           {data.releases.map((release) => (
             <li key={release.version} className={release.relation === 'current' ? 'release-current' : undefined} aria-label={`เวอร์ชัน ${release.version}`}>
               <div className="panel-head">
-                <h3>เวอร์ชัน {release.version} <span className={relationLabels[release.relation].chip}>{relationLabels[release.relation].text}</span></h3>
+                <h3>
+                  เวอร์ชัน {release.version} <span className={relationLabels[release.relation].chip}>{relationLabels[release.relation].text}</span>
+                  {audienceLabel(release.audience) && <> <span className="chip chip-warning">{audienceLabel(release.audience)}</span></>}
+                </h3>
                 {release.relation !== 'current' && (
                   <button type="button" className={release.relation === 'newer' ? 'btn btn-primary btn-small' : 'btn btn-danger btn-small'}
                     disabled={!canChange} onClick={() => setChoice(release)}>
@@ -142,7 +145,10 @@ export function AdminUpdates() {
               <p className="muted"><Icon name="calendar" size={16} /> ออกเมื่อ {formatThaiDateTime(release.releasedAt)}{release.schemaChange && ' · มีการเปลี่ยนโครงสร้างฐานข้อมูล'}</p>
               <p><strong>{release.title}</strong></p>
               <p className="muted">มีอะไรใหม่</p>
-              <ul className="bullet-list">{release.whatsNew.map((line) => <li key={line}>{line}</li>)}</ul>
+              <ul className="bullet-list">
+                {release.whatsNew.map((line) => <li key={line}>{line}</li>)}
+                {release.notes.map((note) => <li key={note.text}><span className="chip">{audienceLabel(note)}</span> {note.text}</li>)}
+              </ul>
             </li>
           ))}
         </ol>

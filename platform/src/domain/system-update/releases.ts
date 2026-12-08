@@ -6,10 +6,63 @@ export type Release = {
   version: string;
   releasedAt: string;
   title: string;
+  // What changed, for every site the version reaches.
   whatsNew: string[];
   // True when the version adds database migrations. Rolling back past it keeps the newer tables and columns.
   schemaChange: boolean;
+  // Which sites the version is meant for; everyone when both lists are null.
+  audience: Audience;
+  // Extra what's-new lines for some sites only, e.g. a fix one hospital asked for.
+  notes: TargetedNote[];
 };
+
+// The vendor's own server (the hospital that runs the updater) or a hospital that installed the licensed edition.
+export type Edition = 'vendor' | 'licensed';
+export const editions: readonly Edition[] = ['vendor', 'licensed'];
+
+// null means no restriction. `customers` are licensees' facility codes (รหัสสถานบริการ) as written in their
+// license key, so only licensed sites can match them.
+export type Audience = { editions: Edition[] | null; customers: string[] | null };
+export type TargetedNote = Audience & { text: string };
+
+// Where this build is running: its edition and, on a licensed site, the facility code its license key names.
+export type Site = { edition: Edition; customer: string | null };
+
+export const everyone: Audience = { editions: null, customers: null };
+
+export function reachesSite(audience: Audience, site: Site): boolean {
+  if (audience.editions && !audience.editions.includes(site.edition)) return false;
+  if (audience.customers && !(site.customer && audience.customers.includes(normalCustomer(site.customer)))) return false;
+  return true;
+}
+
+// The what's-new lines a site should read for a release: the shared ones, then the ones aimed at it.
+export function whatsNewFor(release: Release, site: Site): string[] {
+  return [...release.whatsNew, ...release.notes.filter((note) => reachesSite(note, site)).map((note) => note.text)];
+}
+
+// Releases a site should be shown; a release aimed elsewhere is left out (its changes still ship in later versions).
+export function releasesFor(releases: Release[], site: Site): Release[] {
+  return releases.filter((release) => reachesSite(release.audience, site));
+}
+
+// Who an audience is for, in Thai, for labels on the vendor's own list; null for everyone.
+export function audienceLabel(audience: Audience): string | null {
+  const parts: string[] = [];
+  if (audience.editions) parts.push(audience.editions.map((edition) => (edition === 'vendor' ? 'เครื่องผู้พัฒนา' : 'ฉบับ license')).join(' และ '));
+  if (audience.customers) parts.push(`หน่วยงาน ${audience.customers.join(', ')}`);
+  return parts.length ? `เฉพาะ${parts.join(' · ')}` : null;
+}
+
+const customerPattern = /^[A-Z0-9-]{1,20}$/;
+
+export function normalCustomer(code: string): string {
+  return code.trim().toUpperCase();
+}
+
+export function isCustomerCode(value: unknown): value is string {
+  return typeof value === 'string' && customerPattern.test(normalCustomer(value));
+}
 
 export type ReleaseManifest = { rollbackFloor: string; releases: Release[] };
 
@@ -66,13 +119,46 @@ function parseRelease(entry: unknown, index: number): Release {
     throw new Error(`${where}.whatsNew must list at least one change`);
   }
   if (value.schemaChange !== undefined && typeof value.schemaChange !== 'boolean') throw new Error(`${where}.schemaChange must be true or false`);
+  const audience = value.audience === undefined || value.audience === null ? everyone : parseAudience(value.audience, `${where}.audience`);
+  if (value.notes !== undefined && !Array.isArray(value.notes)) throw new Error(`${where}.notes must be a list`);
+  const notes = ((value.notes as unknown[] | undefined) ?? []).map((note, noteIndex) => {
+    const at = `${where}.notes[${noteIndex}]`;
+    const item = note as { text?: unknown } | null;
+    if (!item || typeof item !== 'object' || typeof item.text !== 'string' || !item.text.trim()) throw new Error(`${at}.text is required`);
+    const target = parseAudience(item, at);
+    if (!target.editions && !target.customers) throw new Error(`${at} must name editions or customers; put lines for everyone in whatsNew`);
+    return { ...target, text: item.text.trim() };
+  });
   return {
     version: value.version,
     releasedAt: value.releasedAt,
     title: value.title.trim(),
     whatsNew: value.whatsNew.map((line) => (line as string).trim()),
     schemaChange: value.schemaChange === true,
+    audience,
+    notes,
   };
+}
+
+// Reads `editions` and `customers` off an object; either may be left out.
+function parseAudience(input: unknown, where: string): Audience {
+  const value = input as { editions?: unknown; customers?: unknown } | null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${where} must be an object`);
+  let chosenEditions: Edition[] | null = null;
+  if (value.editions !== undefined) {
+    if (!Array.isArray(value.editions) || value.editions.length === 0 || value.editions.some((edition) => !editions.includes(edition as Edition))) {
+      throw new Error(`${where}.editions must list vendor and/or licensed`);
+    }
+    chosenEditions = [...new Set(value.editions as Edition[])];
+  }
+  let customers: string[] | null = null;
+  if (value.customers !== undefined) {
+    if (!Array.isArray(value.customers) || value.customers.length === 0 || !value.customers.every(isCustomerCode)) {
+      throw new Error(`${where}.customers must list facility codes such as EA1109300`);
+    }
+    customers = [...new Set((value.customers as string[]).map(normalCustomer))];
+  }
+  return { editions: chosenEditions, customers };
 }
 
 export type VersionChange = { action: 'update' | 'rollback'; from: string; to: string; crossesSchemaChange: boolean };
