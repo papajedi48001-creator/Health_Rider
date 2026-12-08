@@ -9,6 +9,7 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
 
 // Must match canonicalJson in platform/src/license/license.ts byte for byte.
 export function canonicalJson(value) {
@@ -283,7 +284,9 @@ function main() {
   console.log(usage);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a command (not imported by tests). pathToFileURL gives file:///C:/... on Windows, which a plain
+// `file://${path}` does not.
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     main();
   } catch (error) {

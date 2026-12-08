@@ -105,6 +105,23 @@ export type ParsedLicense = { license: License; problem: null } | { license: nul
 type Expectation = { publicKeyBase64: string; installationId: string; revokedKeyIds: readonly string[] };
 
 // Checks the signature first, then the fields, then that the key belongs to this installation and is not revoked.
+// Reads a key without checking its signature, for a version that has no public key yet: an admin can store the
+// key the vendor issued ahead of time, and it is checked in full once a version with the public key is installed.
+export function inspectUnsignedTokenKey(token: string, installationId: string): ParsedLicense {
+  const parts = token.replace(/\s+/g, '').split('.');
+  if (parts.length !== 3 || parts[0] !== tokenPrefix || !parts[1] || !parts[2]) return { license: null, problem: 'รูปแบบ token key ไม่ถูกต้อง โปรดคัดลอก key ที่ได้รับมาทั้งบรรทัด' };
+  let value: unknown;
+  try {
+    value = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch {
+    value = null;
+  }
+  const license = value && typeof value === 'object' && !Array.isArray(value) ? asLicense(value as Record<string, unknown>) : null;
+  if (!license) return { license: null, problem: 'ข้อมูลใน token key ไม่ครบหรือไม่ถูกต้อง' };
+  if (license.installationId !== installationId) return { license: null, problem: `token key นี้ออกให้เครื่องรหัส ${license.installationId} ไม่ใช่เครื่องนี้ (${installationId})` };
+  return { license, problem: null };
+}
+
 export function parseTokenKey(token: string, { publicKeyBase64, installationId, revokedKeyIds }: Expectation): ParsedLicense {
   const parts = token.replace(/\s+/g, '').split('.');
   if (parts.length !== 3 || parts[0] !== tokenPrefix || !parts[1] || !parts[2]) return { license: null, problem: 'รูปแบบ token key ไม่ถูกต้อง โปรดคัดลอก key ที่ได้รับมาทั้งบรรทัด' };

@@ -4,7 +4,7 @@ import { DomainError } from '@/domain/errors';
 import { db } from '@/lib/db';
 import { bangkokDateString, startOfBangkokDay } from '@/lib/time';
 import { installationIdFor, newInstallationSecret, readMachineId } from '@/license/installation';
-import { clockToleranceMs, evaluateLicense, lastUsableDay, parseTokenKey, type LicenseState } from '@/license/license';
+import { clockToleranceMs, evaluateLicense, inspectUnsignedTokenKey, lastUsableDay, parseTokenKey, type License, type LicenseState } from '@/license/license';
 import { licensePublicKey } from '@/license/public-key';
 import { revokedKeyIds } from '@/license/revoked';
 
@@ -64,6 +64,15 @@ export async function currentLicense(now = new Date()): Promise<LicenseView> {
   return { ...state, installationId: id };
 }
 
+// Before a version with the public key: this installation's ID, and a key stored ahead of time (unchecked).
+// Only the settings page asks, so the proxy keeps its no-database path while licensing is off.
+export async function preparedLicense(): Promise<{ installationId: string; storedKey: License | null }> {
+  const values = await settings();
+  const id = await installationId(values);
+  const token = values.get(licenseSettingKey)?.token;
+  return { installationId: id, storedKey: typeof token === 'string' ? inspectUnsignedTokenKey(token, id).license : null };
+}
+
 export async function currentLicenseState(now = new Date()): Promise<LicenseState> {
   const { installationId: _id, ...state } = await currentLicense(now);
   return state;
@@ -72,7 +81,10 @@ export async function currentLicenseState(now = new Date()): Promise<LicenseStat
 // Stores a key the vendor issued for this installation. A key that ends sooner than the one in use is refused,
 // so pasting an old key by mistake never shortens the license.
 export async function activateLicense(token: string, actorId: string | null): Promise<LicenseView> {
-  if (!licensePublicKey) throw new DomainError('เวอร์ชันนี้ยังไม่เปิดใช้ระบบ license', 409);
+  if (!licensePublicKey) {
+    if (!actorId) throw new DomainError('เวอร์ชันนี้ยังไม่เปิดใช้ระบบ license', 409);
+    return storeAheadOfTime(token, actorId);
+  }
   const current = await currentLicense();
   const parsed = parseTokenKey(token, { publicKeyBase64: licensePublicKey, installationId: current.installationId ?? '', revokedKeyIds });
   if (!parsed.license) throw new DomainError(parsed.problem);
@@ -90,6 +102,22 @@ export async function activateLicense(token: string, actorId: string | null): Pr
         newValues: { keyId: license.keyId, licensee: license.licensee.name, plan: license.plan, expiresAt: license.expiresAt },
       });
     }
+  });
+  return currentLicense();
+}
+
+async function storeAheadOfTime(token: string, actorId: string): Promise<LicenseView> {
+  const { installationId: id } = await preparedLicense();
+  const parsed = inspectUnsignedTokenKey(token, id);
+  if (!parsed.license) throw new DomainError(parsed.problem);
+  const license = parsed.license;
+  const value = { token: token.replace(/\s+/g, '') };
+  await db.$transaction(async (tx) => {
+    await tx.systemSetting.upsert({ where: { key: licenseSettingKey }, create: { key: licenseSettingKey, value, updatedById: actorId }, update: { value, updatedById: actorId } });
+    await audit(tx, {
+      actorId, action: 'license.activated', auditableType: 'SystemSetting', auditableId: licenseSettingKey,
+      newValues: { keyId: license.keyId, licensee: license.licensee.name, plan: license.plan, expiresAt: license.expiresAt, aheadOfTime: true },
+    });
   });
   return currentLicense();
 }
