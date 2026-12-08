@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Icon } from '@/brand/icons';
 import { baht, NoActivity, ReportFilters, useReport } from '@/reports/report-kit';
 import type { InsuranceGroup } from '@/domain/delivery/insurance-right';
+import { useBrand } from '@/brand/brand-context';
 
 type Line = {
   patientName: string; orderedAt: string; deliveredAt: string; deliveryCode: string; visitNumber: string | null; hn: string;
@@ -17,7 +18,6 @@ type DistrictReportData = {
   byHealthCenter: Centre[];
 };
 
-const hospitalName = 'โรงพยาบาลวาริชภูมิ';
 const title = 'รายงานการจัดส่งภาพรวมอำเภอ';
 
 function price(satang: number | null): string {
@@ -33,6 +33,7 @@ function printSheet(data: DistrictReportData) {
 }
 
 export function DistrictReport() {
+  const { hospitalName } = useBrand();
   const { range, setRange, data, message, csvHref } = useReport<DistrictReportData>('/api/reports/district');
   const printedAt = new Intl.DateTimeFormat('th-TH', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Bangkok' }).format(new Date());
 

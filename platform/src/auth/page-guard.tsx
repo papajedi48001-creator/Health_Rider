@@ -11,13 +11,14 @@ import { ViewSwitcher } from '@/auth/view-switcher';
 import { roleLabels } from '@/lib/labels';
 import { Brand } from '@/brand/logo';
 import { Icon, type IconName } from '@/brand/icons';
-import { Mascot, mascotName } from '@/brand/mascot';
+import { Mascot } from '@/brand/mascot';
 import { withBasePath } from '@/lib/base-path';
 import { UserAvatar } from '@/account/user-avatar';
 import { deliveryTierNotice } from '@/license/delivery-tier';
 import { currentLicenseState, deliveriesThisMonth } from '@/license/license-store';
 import { ForcedPasswordChange } from '@/account/forced-password-change';
 import { FeedbackButton } from '@/feedback/feedback-button';
+import { currentBrand } from '@/brand/brand-store';
 
 const navigation: Array<{ group: string; href: string; label: string; icon: IconName; roles: UserRole[] }> = [
   { group: 'ภาพรวม', href: '/dashboard', label: 'หน้าหลัก', icon: 'home', roles: ['pharmacy', 'coordinator', 'admin'] },
@@ -63,6 +64,7 @@ export async function RoleGate({ roles, children }: { roles: readonly UserRole[]
   if (session.roleChoicePending) redirect(chooseRolePath());
   const accountHref = session.role === 'rider' ? '/rider/profile' : '/account';
   const license = await currentLicenseState();
+  const { mascotName } = await currentBrand();
   // Everyone needs to know when the app is about to lock; renewal reminders are for admins.
   const licenseNotice = license.message && (license.status === 'grace' || session.role === 'admin') ? license.message : null;
   const tierNotice = session.role === 'admin' && license.license?.maxDeliveriesPerMonth ? deliveryTierNotice(license.license, await deliveriesThisMonth()) : null;
@@ -73,7 +75,7 @@ export async function RoleGate({ roles, children }: { roles: readonly UserRole[]
     <div className="staff-app">
       <header className="staff-sidebar">
         <Link href={roleHome(shownRole)} className="brand">
-          <Brand hospitalName={license.license?.licensee.name} />
+          <Brand />
         </Link>
         {session.role === 'admin' && <ViewSwitcher view={isAdminView(view) ? view : 'admin'} />}
         <MainNav groups={groupsFor(shownRole)} />

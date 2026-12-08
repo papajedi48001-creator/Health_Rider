@@ -5,9 +5,13 @@ import { Mascot } from '@/brand/mascot';
 import { manual, manualFor, manualUpdated, type ManualBlock } from '@/help/manual';
 import { withBasePath } from '@/lib/base-path';
 import { roleLabels } from '@/lib/labels';
+import { currentBrand } from '@/brand/brand-store';
 
-// **words** in the manual text mark button and menu names.
-function Rich({ text }: { text: string }) {
+// **words** in the manual text mark button and menu names. The manual names the original program and hospital,
+// which read as this installation's own names.
+async function Rich({ text: source }: { text: string }) {
+  const { appName, hospitalName } = await currentBrand();
+  const text = source.replaceAll('โรงพยาบาลวาริชภูมิ', hospitalName).replaceAll('ภูไทไรเดอร์', appName);
   return <>{text.split('**').map((part, index) => (index % 2 === 1 ? <b key={index} className="manual-ui">{part}</b> : <Fragment key={index}>{part}</Fragment>))}</>;
 }
 
@@ -32,13 +36,14 @@ const chapterNumber = (id: string) => String(manual.findIndex((section) => secti
 export default async function HelpPage() {
   const session = await getSessionFromCookies();
   const sections = session ? manualFor(session.role) : manual;
+  const { appName } = await currentBrand();
 
   return (
     <main className="manual">
       <header className="manual-cover">
         <div>
           <span className="manual-kicker">ระบบส่งยาถึงบ้าน · ปรับปรุง {manualUpdated}</span>
-          <h1>คู่มือการใช้งาน ภูไทไรเดอร์</h1>
+          <h1>คู่มือการใช้งาน {appName}</h1>
           <p>สำหรับเภสัชกรรม ไรเดอร์ ผู้ประสานงาน และผู้ดูแลระบบ หัวข้อของบทบาทคุณอยู่ด้านบน</p>
           <a className="btn manual-download" href={withBasePath('/manual/health-rider-user-manual.pdf')} download>
             <Icon name="download" /> ดาวน์โหลดคู่มือ PDF

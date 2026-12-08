@@ -8,16 +8,17 @@ import { callApi } from '@/lib/api-client';
 import { statusLabels } from '@/lib/labels';
 import { EmptyState } from '@/brand/empty-state';
 import { HeroBanner } from '@/brand/hero-banner';
-import { mascotName } from '@/brand/mascot';
 import { Icon } from '@/brand/icons';
 import { InstallAppButton } from '@/pwa/install-app-button';
 import { statusTone } from '@/lib/status-tone';
+import { useBrand } from '@/brand/brand-context';
 
 type BarcodeDetectorLike = { detect(source: HTMLVideoElement): Promise<Array<{ rawValue: string }>> };
 type MyAttempt = { id: string; status: DeliveryAttemptStatus; patientName: string; address: string };
 
 export default function RiderScanPage() {
   const router = useRouter();
+  const { mascotName } = useBrand();
   const [token, setToken] = useState('');
   const [message, setMessage] = useState('สแกน QR ที่พัสดุเพื่อรับงาน');
   const [scanning, setScanning] = useState(false);

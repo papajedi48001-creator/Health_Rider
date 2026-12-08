@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { defaultLabelSettings, labelSizes, pageLayout, paperName, type LabelLayout, type LabelSettings } from '@/domain/settings/label-layout';
 import { callApi } from '@/lib/api-client';
 import { shortCode } from '@/lib/labels';
+import { useBrand } from '@/brand/brand-context';
 
 export type PackageLabel = {
   attemptId: string; token: string; patientName: string; deliveryAddress: string; hn: string; visitNumber: string | null;
@@ -16,6 +17,7 @@ export type PackageLabel = {
 
 // A shipping label: who and where to deliver, and the QR holding only the opaque token the rider scans to claim the job.
 export function ParcelLabel({ label, layout }: { label: PackageLabel; layout: LabelLayout }) {
+  const { hospitalShortName } = useBrand();
   const [image, setImage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,7 +44,7 @@ export function ParcelLabel({ label, layout }: { label: PackageLabel; layout: La
           <strong>{label.visitNumber ?? label.hn}</strong>
         </div>
       </div>
-      <div className="parcel-foot">(หากไม่มีผู้รับกรุณานำส่งคืน รพ.วาริชภูมิ)</div>
+      <div className="parcel-foot">(หากไม่มีผู้รับกรุณานำส่งคืน {hospitalShortName})</div>
       {/* A rider whose camera cannot read the QR types the VN printed under it; without a VN only the opaque token can claim the job. */}
       {label.visitNumber ? null : <div className="qr-token">รหัสใต้ QR: <code>{label.token}</code></div>}
     </article>
