@@ -5,10 +5,16 @@ import { audit } from '@/domain/audit/write-audit-event';
 import { DomainError } from '@/domain/errors';
 import { downloadCodeHash, downloadCodeKey, installerFile, saveDownloadCode, validDownloadCode } from '@/download/installer';
 import { db } from '@/lib/db';
+import { isLicensedEdition } from '@/lib/edition';
 import { readJsonBody } from '@/lib/http';
 import { handleRoute } from '@/lib/route';
 
 export const dynamic = 'force-dynamic';
+
+// The licensed edition does not hand out the installer.
+function requireVendorEdition() {
+  if (isLicensedEdition()) throw new DomainError('ฉบับ license ไม่มีการแจกตัวติดตั้ง', 404);
+}
 
 async function view() {
   const file = await installerFile();
@@ -18,6 +24,7 @@ async function view() {
 // Settings > Download: the code hospitals type on /download to get the installer.
 export async function GET(request: NextRequest) {
   return handleRoute(async () => {
+    requireVendorEdition();
     requireRole(await getSessionFromRequest(request), 'admin');
     return NextResponse.json(await view());
   });
@@ -25,6 +32,7 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   return handleRoute(async () => {
+    requireVendorEdition();
     const admin = requireRole(await getSessionFromRequest(request), 'admin');
     const body = await readJsonBody(request) as { code?: unknown } | undefined;
     const code = validDownloadCode(body?.code);
@@ -41,6 +49,7 @@ export async function PUT(request: NextRequest) {
 // Turns downloads off until a new code is set.
 export async function DELETE(request: NextRequest) {
   return handleRoute(async () => {
+    requireVendorEdition();
     const admin = requireRole(await getSessionFromRequest(request), 'admin');
     await db.$transaction(async (tx) => {
       await tx.systemSetting.deleteMany({ where: { key: downloadCodeKey } });

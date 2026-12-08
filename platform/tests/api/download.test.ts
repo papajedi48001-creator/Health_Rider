@@ -92,3 +92,16 @@ test('ten wrong codes from one address wait 15 minutes', async () => {
   expect((await POST(download('secret-123', '198.51.100.9'))).headers.get('location')).toMatch(/error=wait$/);
   expect((await POST(download('secret-123', '198.51.100.10'))).status).toBe(200);
 });
+
+test('the licensed edition has no installer download', async () => {
+  const { GET, PUT } = await import('@/app/api/admin/download/route');
+  const { POST } = await import('@/app/api/download/route');
+  await PUT(adminRequest('PUT', { code: 'secret-123' }));
+  vi.stubEnv('HEALTH_RIDER_EDITION', 'licensed');
+
+  expect((await GET(adminRequest('GET'))).status).toBe(404);
+  expect((await PUT(adminRequest('PUT', { code: 'other-456' }))).status).toBe(404);
+  const response = await POST(download('secret-123'));
+  expect(response.status).toBe(404);
+  expect(response.headers.get('content-type')).not.toContain('zip');
+});

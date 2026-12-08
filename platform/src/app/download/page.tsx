@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { Brand } from '@/brand/logo';
 import { currentBrand } from '@/brand/brand-store';
 import { downloadCodeHash, installGuidePath, installerFile } from '@/download/installer';
 import { renderMarkdown } from '@/download/markdown';
 import { withBasePath } from '@/lib/base-path';
+import { isLicensedEdition } from '@/lib/edition';
 import { vendor } from '@/license/vendor';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +22,7 @@ const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toLocaleString('th
 
 // Public page: anyone may read the install guide; the installer itself needs the code from the vendor.
 export default async function DownloadPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  if (isLicensedEdition()) notFound();
   const { error } = await searchParams;
   const [file, codeSet, guide, { appName }] = await Promise.all([
     installerFile(),

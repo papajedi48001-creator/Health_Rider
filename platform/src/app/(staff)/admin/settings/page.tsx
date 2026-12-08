@@ -5,6 +5,7 @@ import { HeroBanner } from '@/brand/hero-banner';
 import { AdminSettings } from '@/app/(staff)/admin/admin-settings';
 import { HealthCenterSettings } from '@/app/(staff)/admin/health-center-settings';
 import { currentBrand } from '@/brand/brand-store';
+import { isLicensedEdition } from '@/lib/edition';
 import { SettingsTabs } from './settings-tabs';
 
 const tabs = [
@@ -18,16 +19,17 @@ const tabs = [
 
 export default async function AdminSettingsPage() {
   const { appName } = await currentBrand();
+  const licensed = isLicensedEdition();
   return (
     <main>
       <HeroBanner title="ตั้งค่าระบบ" text={`ตั้งค่าการทำงานของระบบ ${appName}`} />
       <h1>ตั้งค่าระบบ</h1>
-      <SettingsTabs tabs={tabs}>
+      <SettingsTabs tabs={licensed ? tabs.filter((tab) => tab.id !== 'settings-download') : tabs}>
         <AdminBrand />
         <HealthCenterSettings />
         <AdminSettings />
         <AdminLicense />
-        <AdminDownload />
+        {licensed ? null : <AdminDownload />}
       </SettingsTabs>
     </main>
   );
