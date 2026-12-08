@@ -70,6 +70,11 @@ beforeEach(() => {
   writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
 version=$(python3 -c "import json;print(json.load(open('releases.json'))['releases'][0]['version'])")
 if [ -f "${root}/broken-$version" ]; then echo "build failed for $version" >&2; exit 1; fi
+if [ -f "${root}/slow" ]; then
+  python3 -c "import json;print(json.load(open('${state}/status.json'))['checkedAt'])" >> "${root}/heartbeats"
+  sleep 2.5
+  python3 -c "import json;print(json.load(open('${state}/status.json'))['checkedAt'])" >> "${root}/heartbeats"
+fi
 printf '{"version":"build","release":"%s"}' "$version" > "${health}"
 echo "$version" >> "${root}/docker.log"
 `);
@@ -121,6 +126,19 @@ test.skipIf(!hasPython)('updates to a newer version and rolls back, but never be
   expect(status.job).toMatchObject({ state: 'rejected', message: 'ย้อนกลับได้ถึงเวอร์ชัน 1.0.0 เท่านั้น' });
   expect(status.releases.map((item: { version: string }) => item.version)).toEqual(['1.1.0', '1.0.0']);
   expect(status.current).toBe('1.0.0');
+});
+
+test.skipIf(!hasPython)('keeps reporting while docker builds, so the update page does not call it silent', () => {
+  release('1.0.0', []);
+  release('1.1.0', ['1.0.0']);
+  git('checkout', '-q', 'v1.0.0');
+  writeFileSync(path.join(root, 'slow'), '');
+
+  ask('1.1.0');
+  const status = run({ HR_HEARTBEAT_SECONDS: '0.5' });
+  expect(status.job).toMatchObject({ state: 'succeeded', version: '1.1.0' });
+  const [before, after] = readFileSync(path.join(root, 'heartbeats'), 'utf8').trim().split('\n');
+  expect(Date.parse(after)).toBeGreaterThan(Date.parse(before));
 });
 
 test.skipIf(!hasPython)('goes back to the previous version when the new one does not start', () => {
@@ -225,5 +243,5 @@ test.skipIf(!hasPython)('installs a newer updater after an update, and never an 
   status = run(settings);
   expect(status.job).toMatchObject({ action: 'rollback', state: 'succeeded' });
   expect(status.job.message).not.toContain('ตัวอัปเดต');
-  expect(readFileSync(path.join(installed, 'health-rider-updater.py'), 'utf8')).toContain('UPDATER_REVISION = 2');
+  expect(readFileSync(path.join(installed, 'health-rider-updater.py'), 'utf8')).toContain('UPDATER_REVISION = 3');
 });

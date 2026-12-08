@@ -60,6 +60,10 @@ const statusFile = 'status.json';
 const requestFile = 'request.json';
 // The host timer runs every minute; three missed runs means it is not running.
 const staleAfterMs = 3 * 60_000;
+// While a job runs, the host is busy in one long step (docker compose builds for up to 30 minutes) and an
+// updater older than revision 3 writes nothing until that step ends. Wait out the build timeout before
+// calling a running job silent.
+const runningJobStaleAfterMs = 40 * 60_000;
 
 export function updaterStatePath(environment: Record<string, string | undefined> = process.env): string {
   return environment.UPDATER_STATE_PATH?.trim() ?? '';
@@ -72,7 +76,8 @@ export async function readUpdaterState(folder: string, now = new Date()): Promis
     readJson(path.join(folder, requestFile)).then(parseRequest),
     access(folder, constants.W_OK).then(() => true, () => false),
   ]);
-  const stale = !status || now.getTime() - Date.parse(status.checkedAt) > staleAfterMs;
+  const silentFor = status ? now.getTime() - Date.parse(status.checkedAt) : Infinity;
+  const stale = silentFor > (status?.job?.state === 'running' ? runningJobStaleAfterMs : staleAfterMs);
   return { configured: true, writable, status, pending, stale };
 }
 
