@@ -45,6 +45,10 @@ jobs:
       - run: npx prisma migrate deploy
       - run: npm run db:seed
       - run: npm test
+      # The browser tests run the app the way it runs before a license is installed: build them without the
+      # vendor key so the license lock stays off. The docker job below still builds with the real key.
+      - name: Build without the license lock for browser tests
+        run: sed -i "s/^export const licensePublicKey = .*/export const licensePublicKey = '';/" src/license/public-key.ts
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Browser tests against the standalone server
