@@ -194,7 +194,8 @@ export function lastUsableDay(license: License): string {
 }
 
 // API calls a locked app still answers: its version (the host updater checks it), the mascot on the lock screen, the lock screen's own calls,
-// signing out, and rider work already done on the road, so a delivery made before the lock is never lost.
+// signing out, rider work already done on the road, so a delivery made before the lock is never lost, and the code-protected
+// installer download, which holds no hospital data.
 const openWhileLocked = [
   /^\/api\/version$/,
   /^\/api\/brand\/mascot\/[a-z]+$/,
@@ -202,6 +203,7 @@ const openWhileLocked = [
   /^\/api\/auth\/logout$/,
   /^\/api\/rider\/sync-events$/,
   /^\/api\/rider\/attempts\/[^/]+\/evidence$/,
+  /^\/api\/download$/,
 ];
 
 export function openWhileLockedPath(pathname: string): boolean {

@@ -1,6 +1,6 @@
 # A complete Health Rider for one hospital on one machine: its own MariaDB, the app, and HTTPS for rider phones.
 # Made by install/install.sh (Linux) or install/install.ps1 (Windows), which write .env.install with random
-# passwords; see docs/install/README.md. This edition has no automatic updater: a new version comes from the
+# passwords; see install/README.md. This edition has no automatic updater: a new version comes from the
 # vendor and is installed by running the installer again in the new version's folder.
 #   docker compose -p health-rider -f compose.install.yaml --env-file .env.install up -d --build
 services:

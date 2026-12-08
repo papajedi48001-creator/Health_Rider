@@ -1,5 +1,6 @@
 import { AdminBrand } from '@/app/(staff)/admin/admin-brand';
 import { AdminLicense } from '@/app/(staff)/admin/admin-license';
+import { AdminDownload } from '@/app/(staff)/admin/admin-download';
 import { HeroBanner } from '@/brand/hero-banner';
 import { AdminSettings } from '@/app/(staff)/admin/admin-settings';
 import { HealthCenterSettings } from '@/app/(staff)/admin/health-center-settings';
@@ -11,6 +12,7 @@ const tabs = [
   { id: 'settings-health-centers', label: 'รพ.สต.', icon: '🏥' },
   { id: 'settings-hos', label: 'HOSxP', icon: '🔗' },
   { id: 'settings-license', label: 'License', icon: '🔑' },
+  { id: 'settings-download', label: 'ดาวน์โหลด', icon: '📦' },
   { id: 'settings-system', label: 'เซิร์ฟเวอร์', icon: '🖥️' },
 ];
 
@@ -25,6 +27,7 @@ export default async function AdminSettingsPage() {
         <HealthCenterSettings />
         <AdminSettings />
         <AdminLicense />
+        <AdminDownload />
       </SettingsTabs>
     </main>
   );
