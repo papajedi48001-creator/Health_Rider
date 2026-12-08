@@ -53,7 +53,7 @@ function paths(dir) {
 
 const readJson = (file, fallback) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback);
 const writeJson = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
-const contactFields = ['contact', 'phone', 'email', 'note'];
+const contactFields = ['facilityCode', 'contact', 'phone', 'email', 'note'];
 
 function cleanContact(fields = {}) {
   const contact = {};
@@ -65,6 +65,8 @@ function cleanContact(fields = {}) {
     contact[field] = text;
   }
   if (contact.email && !/^[^\s@]+@[^\s@]+$/.test(contact.email)) fail('อีเมลไม่ถูกต้อง');
+  if (contact.facilityCode) contact.facilityCode = contact.facilityCode.toUpperCase();
+  if (contact.facilityCode && !/^[0-9A-Z-]{1,20}$/.test(contact.facilityCode)) fail('รหัสสถานบริการใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข และ -');
   return contact;
 }
 
@@ -202,10 +204,10 @@ const csvCell = (value) => {
 // All keys ever issued with each customer's contact details. The BOM makes Excel read the Thai correctly.
 export function exportCsv(files) {
   const contacts = readJson(files.contacts, {});
-  const header = ['เลขที่ key', 'หน่วยงาน', 'รหัสเครื่อง', 'ประเภท', 'ออกเมื่อ', 'ใช้ได้ถึง', 'ไรเดอร์สูงสุด', 'งานส่งต่อเดือน', 'สถานะ', 'ผู้ติดต่อ', 'โทร', 'อีเมล', 'หมายเหตุ'];
+  const header = ['เลขที่ key', 'หน่วยงาน', 'รหัสสถานบริการ', 'รหัสเครื่อง', 'ประเภท', 'ออกเมื่อ', 'ใช้ได้ถึง', 'ไรเดอร์สูงสุด', 'งานส่งต่อเดือน', 'สถานะ', 'ผู้ติดต่อ', 'โทร', 'อีเมล', 'หมายเหตุ'];
   const rows = readLedger(files).map((entry) => {
     const contact = contacts[entry.installationId] ?? {};
-    return [entry.keyId, entry.licensee?.name, entry.installationId, plans[entry.plan] ?? entry.plan, entry.issuedAt, entry.expiresAt ?? 'ตลอดชีพ',
+    return [entry.keyId, entry.licensee?.name, contact.facilityCode, entry.installationId, plans[entry.plan] ?? entry.plan, entry.issuedAt, entry.expiresAt ?? 'ตลอดชีพ',
       entry.maxRiders ?? 'ไม่จำกัด', entry.maxDeliveriesPerMonth ?? 'ไม่จำกัด', entry.revoked ? 'ยกเลิกแล้ว' : 'ใช้งาน',
       contact.contact, contact.phone, contact.email, contact.note];
   });
@@ -269,18 +271,18 @@ dialog{border:0;border-radius:14px;padding:20px;max-width:760px;width:calc(100% 
 <section><h2>สำรองโฟลเดอร์กุญแจ</h2><div id="backupState"></div><form id="backup"><label class="full">โฟลเดอร์ปลายทาง (เช่น ไดรฟ์ USB E:\\ หรือโฟลเดอร์ที่ซิงก์ขึ้นคลาวด์)<input name="to" required></label><button>สำรองตอนนี้</button></form>
 <p class="muted">ไฟล์สำรองมี private key ด้วย เก็บไว้ในที่ที่คนอื่นเข้าไม่ถึง ห้ามส่งให้ใคร</p></section>
 <section><h2>ออก key ใหม่</h2><form id="issue">
-<label>ชื่อหน่วยงาน<input name="name" required></label><label>รหัสเครื่อง<input name="installationId" placeholder="HR-XXXX-XXXX-XXXX" required></label>
+<label>ชื่อหน่วยงาน<input name="name" required></label><label>รหัสสถานบริการ<input name="facilityCode" placeholder="เช่น EA1109300"></label><label>รหัสเครื่อง<input name="installationId" placeholder="HR-XXXX-XXXX-XXXX" required></label>
 <label>ประเภท<select name="plan"><option value="monthly">รายเดือน</option><option value="yearly" selected>รายปี</option><option value="lifetime">ตลอดชีพ</option></select></label>
 <label>เริ่มวันที่<input name="start" type="date"></label><label>ไรเดอร์สูงสุด (ว่าง = ไม่จำกัด)<input name="maxRiders" type="number" min="1"></label>
 <label>งานส่งต่อเดือน (ว่าง = ไม่จำกัด)<input name="maxDeliveries" type="number" min="1"></label>
 <label>ผู้ติดต่อ<input name="contact"></label><label>โทร<input name="phone"></label><label>อีเมล<input name="email" type="email"></label>
 <label class="full">หมายเหตุ (เช่น เลขที่ใบเสร็จ เงื่อนไขพิเศษ)<input name="note"></label><button>ออก key</button></form></section>
 <section><h2>Token key ล่าสุด</h2><p id="result">ยังไม่ได้ออก key ในรอบนี้</p><button class="secondary" id="copy" hidden>คัดลอก key</button></section>
-<section><h2>ลูกค้า</h2><div class="toolbar"><input id="search" placeholder="ค้นหาชื่อหน่วยงาน รหัสเครื่อง เลขที่ key หรือผู้ติดต่อ"><button class="secondary" id="csv">ดาวน์โหลด CSV</button></div>
+<section><h2>ลูกค้า</h2><div class="toolbar"><input id="search" placeholder="ค้นหาชื่อหน่วยงาน รหัสสถานบริการ รหัสเครื่อง เลขที่ key หรือผู้ติดต่อ"><button class="secondary" id="csv">ดาวน์โหลด CSV</button></div>
 <table><thead><tr><th>หน่วยงาน</th><th>ผู้ติดต่อ</th><th>รหัสเครื่อง</th><th>เลขที่ key</th><th>ประเภท</th><th>ใช้ได้ถึง</th><th>เหลือ</th><th>ไรเดอร์</th><th></th></tr></thead><tbody id="rows"></tbody></table></section>
 </main>
 <dialog id="detail"><h2 id="detailTitle"></h2><form id="contactForm"><input type="hidden" name="installationId">
-<label>ผู้ติดต่อ<input name="contact"></label><label>โทร<input name="phone"></label><label>อีเมล<input name="email" type="email"></label>
+<label>รหัสสถานบริการ<input name="facilityCode"></label><label>ผู้ติดต่อ<input name="contact"></label><label>โทร<input name="phone"></label><label>อีเมล<input name="email" type="email"></label>
 <label class="full">หมายเหตุ<textarea name="note" rows="2"></textarea></label><button>บันทึกข้อมูลติดต่อ</button></form>
 <h2 style="margin-top:18px">ประวัติ key ของเครื่องนี้</h2><table><thead><tr><th>เลขที่ key</th><th>ประเภท</th><th>ออกเมื่อ</th><th>ใช้ได้ถึง</th><th>ไรเดอร์</th><th>สถานะ</th><th></th></tr></thead><tbody id="historyRows"></tbody></table>
 <p style="text-align:right;margin:14px 0 0"><button class="secondary" id="closeDetail">ปิด</button></p></dialog>
@@ -290,12 +292,12 @@ const esc=(v)=>String(v??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>
 async function call(url,body){const r=await fetch(url,{method:body?'POST':'GET',headers:{'content-type':'application/json','x-csrf':csrf},body:body?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok)throw new Error(j.message);return j;}
 function show(entry){last=entry.token;document.getElementById('result').textContent=entry.keyId+' · '+entry.licensee.name+' · '+plans[entry.plan]+' · ใช้ได้ถึง '+(entry.expiresAt??'ตลอดชีพ')+'\\n\\n'+entry.token;document.getElementById('copy').hidden=false;}
 function contactCell(r){return [r.contact,r.phone,r.email].filter(Boolean).map(esc).join('<br>')||'<span class="muted">-</span>';}
-function render(){const q=document.getElementById('search').value.trim().toLowerCase();const rows=all.filter((r)=>!q||[r.licensee.name,r.installationId,r.keyId,r.contact,r.phone,r.email,r.note].some((v)=>String(v??'').toLowerCase().includes(q)));
-document.getElementById('rows').innerHTML=rows.map((r)=>'<tr><td>'+esc(r.licensee.name)+(r.note?'<div class="muted">'+esc(r.note)+'</div>':'')+'</td><td>'+contactCell(r)+'</td><td><code>'+esc(r.installationId)+'</code></td><td><code>'+esc(r.keyId)+'</code></td><td>'+esc(plans[r.plan])+'</td><td>'+esc(r.expiresAt??'ตลอดชีพ')+'</td><td class="'+(r.daysLeft!==null&&r.daysLeft<0?'over':r.daysLeft!==null&&r.daysLeft<=30?'soon':'')+'">'+(r.daysLeft===null?'-':esc(r.daysLeft)+' วัน')+'</td><td>'+esc(r.maxRiders??'ไม่จำกัด')+'</td><td class="actions"><button class="secondary" data-detail="'+esc(r.installationId)+'">ข้อมูลและประวัติ</button><button class="secondary" data-renew="'+esc(r.installationId)+'">ต่ออายุ</button><button class="secondary" data-token="'+esc(r.token)+'">คัดลอก key</button><button class="danger" data-revoke="'+esc(r.keyId)+'">ยกเลิก</button></td></tr>').join('')||'<tr><td colspan="9">'+(all.length?'ไม่พบตามที่ค้นหา':'ยังไม่มีลูกค้า')+'</td></tr>';}
+function render(){const q=document.getElementById('search').value.trim().toLowerCase();const rows=all.filter((r)=>!q||[r.licensee.name,r.facilityCode,r.installationId,r.keyId,r.contact,r.phone,r.email,r.note].some((v)=>String(v??'').toLowerCase().includes(q)));
+document.getElementById('rows').innerHTML=rows.map((r)=>'<tr><td>'+esc(r.licensee.name)+(r.facilityCode?'<div class="muted">รหัส '+esc(r.facilityCode)+'</div>':'')+(r.note?'<div class="muted">'+esc(r.note)+'</div>':'')+'</td><td>'+contactCell(r)+'</td><td><code>'+esc(r.installationId)+'</code></td><td><code>'+esc(r.keyId)+'</code></td><td>'+esc(plans[r.plan])+'</td><td>'+esc(r.expiresAt??'ตลอดชีพ')+'</td><td class="'+(r.daysLeft!==null&&r.daysLeft<0?'over':r.daysLeft!==null&&r.daysLeft<=30?'soon':'')+'">'+(r.daysLeft===null?'-':esc(r.daysLeft)+' วัน')+'</td><td>'+esc(r.maxRiders??'ไม่จำกัด')+'</td><td class="actions"><button class="secondary" data-detail="'+esc(r.installationId)+'">ข้อมูลและประวัติ</button><button class="secondary" data-renew="'+esc(r.installationId)+'">ต่ออายุ</button><button class="secondary" data-token="'+esc(r.token)+'">คัดลอก key</button><button class="danger" data-revoke="'+esc(r.keyId)+'">ยกเลิก</button></td></tr>').join('')||'<tr><td colspan="9">'+(all.length?'ไม่พบตามที่ค้นหา':'ยังไม่มีลูกค้า')+'</td></tr>';}
 async function load(){const {rows,backup}=await call('/api/customers');all=rows;render();
 const b=document.getElementById('backupState');b.className=backup.due?'warn':'';b.innerHTML=backup.lastBackupAt?(backup.due?'ไม่ได้สำรองมา '+esc(backup.days)+' วันแล้ว ควรสำรองตอนนี้':'<span class="ok">สำรองล่าสุด '+esc(backup.days)+' วันก่อน</span>')+'<div class="muted">'+esc(new Date(backup.lastBackupAt).toLocaleString('th-TH'))+' ที่ '+esc(backup.lastBackupTo)+'</div>':'ยังไม่เคยสำรองด้วยเครื่องมือนี้ ถ้า private key หาย จะออกหรือต่อ key ให้ลูกค้าเดิมไม่ได้';}
 async function openDetail(id){const r=all.find((x)=>x.installationId===id)??{};const {rows}=await call('/api/history?installationId='+encodeURIComponent(id));
-document.getElementById('detailTitle').textContent=(r.licensee?.name??rows[0].licensee.name)+' · '+id;const f=document.getElementById('contactForm');f.installationId.value=id;for(const k of ['contact','phone','email','note'])f[k].value=r[k]??'';
+document.getElementById('detailTitle').textContent=(r.licensee?.name??rows[0].licensee.name)+' · '+id;const f=document.getElementById('contactForm');f.installationId.value=id;for(const k of ['facilityCode','contact','phone','email','note'])f[k].value=r[k]??'';
 document.getElementById('historyRows').innerHTML=rows.map((h)=>'<tr class="'+(h.revoked?'revoked':'')+'"><td><code>'+esc(h.keyId)+'</code></td><td>'+esc(plans[h.plan])+'</td><td>'+esc(h.issuedAt)+'</td><td>'+esc(h.expiresAt??'ตลอดชีพ')+'</td><td>'+esc(h.maxRiders??'ไม่จำกัด')+'</td><td>'+(h.revoked?'ยกเลิกแล้ว':'ใช้งาน')+'</td><td><button class="secondary" data-token="'+esc(h.token)+'">คัดลอก key</button></td></tr>').join('');
 document.getElementById('detail').showModal();}
 document.getElementById('search').addEventListener('input',render);
@@ -356,11 +358,11 @@ const usage = `ใช้งาน: node license-tool/hr-license.mjs <คำส�
   serve  [--port 4800]           เปิดหน้าจัดการ key ในเบราว์เซอร์ของเครื่องนี้
   issue  --name "โรงพยาบาล..." --installation HR-XXXX-XXXX-XXXX --plan monthly|yearly|lifetime
          [--start YYYY-MM-DD] [--max-riders 30] [--max-deliveries 500]
-         [--contact "ชื่อผู้ติดต่อ"] [--phone 08x-xxx-xxxx] [--email a@b.c] [--note "..."]
+         [--facility-code EA1109300] [--contact "ชื่อผู้ติดต่อ"] [--phone 08x-xxx-xxxx] [--email a@b.c] [--note "..."]
   renew  <รหัสเครื่อง> [--plan ...] [--max-riders ...] [--max-deliveries ...]
   revoke <เลขที่ key>
   list                           แสดงลูกค้าเรียงตามวันหมดอายุ
-  customer <รหัสเครื่อง> [--contact ...] [--phone ...] [--email ...] [--note ...]   แก้ข้อมูลติดต่อ
+  customer <รหัสเครื่อง> [--facility-code ...] [--contact ...] [--phone ...] [--email ...] [--note ...]   แก้ข้อมูลติดต่อ
   history  <รหัสเครื่อง>          key ทุกตัวที่เครื่องนี้เคยได้ รวมที่ยกเลิกแล้ว
   export   [--out ไฟล์.csv]       ส่งออก key ทุกตัวพร้อมข้อมูลติดต่อเป็น CSV (เปิดใน Excel ได้)
   backup   --to <โฟลเดอร์>        สำรองโฟลเดอร์กุญแจไปไว้ที่อื่น เช่น ไดรฟ์ USB
@@ -374,13 +376,13 @@ function main() {
     options: {
       dir: { type: 'string' }, name: { type: 'string' }, installation: { type: 'string' }, plan: { type: 'string' }, start: { type: 'string' },
       'max-riders': { type: 'string' }, 'max-deliveries': { type: 'string' }, port: { type: 'string' },
-      contact: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, note: { type: 'string' }, out: { type: 'string' }, to: { type: 'string' },
+      'facility-code': { type: 'string' }, contact: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, note: { type: 'string' }, out: { type: 'string' }, to: { type: 'string' },
     },
   });
   const files = paths(values.dir);
   const [command, argument] = positionals;
   const limits = { maxRiders: values['max-riders'], maxDeliveries: values['max-deliveries'] };
-  const contact = { contact: values.contact, phone: values.phone, email: values.email, note: values.note };
+  const contact = { facilityCode: values['facility-code'], contact: values.contact, phone: values.phone, email: values.email, note: values.note };
   if (command === 'keygen') {
     const made = keygen(files);
     console.log(`สร้างกุญแจแล้วที่ ${made.root}`);
@@ -403,7 +405,7 @@ function main() {
     for (const row of rows) {
       const flag = row.daysLeft === null ? '' : row.daysLeft < 0 ? '  ← หมดแล้ว' : row.daysLeft <= 30 ? '  ← ใกล้หมด' : '';
       const reach = [row.contact, row.phone, row.email].filter(Boolean).join(' ');
-      console.log(`${row.keyId}\t${row.licensee.name}\t${row.installationId}\t${plans[row.plan]}\t${row.expiresAt ?? 'ตลอดชีพ'}\tไรเดอร์ ${row.maxRiders ?? 'ไม่จำกัด'}${reach ? `\t${reach}` : ''}${flag}`);
+      console.log(`${row.keyId}\t${row.licensee.name}${row.facilityCode ? ` (${row.facilityCode})` : ''}\t${row.installationId}\t${plans[row.plan]}\t${row.expiresAt ?? 'ตลอดชีพ'}\tไรเดอร์ ${row.maxRiders ?? 'ไม่จำกัด'}${reach ? `\t${reach}` : ''}${flag}`);
     }
     const saved = backupStatus(files);
     if (saved.due) console.log(saved.lastBackupAt ? `\nไม่ได้สำรองโฟลเดอร์กุญแจมา ${saved.days} วันแล้ว รัน: backup --to <โฟลเดอร์>` : '\nยังไม่เคยสำรองโฟลเดอร์กุญแจ รัน: backup --to <โฟลเดอร์>');

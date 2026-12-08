@@ -99,8 +99,8 @@ describe('token key', () => {
     expect(run('list')).toMatch(/คุณสมชาย 081-111-2222[\s\S]*ยังไม่เคยสำรอง/);
 
     // Changing one field keeps the others.
-    run('customer', installationId, '--email', 'it@example.go.th');
-    expect(run('list')).toMatch(/คุณสมชาย 081-111-2222 it@example.go.th/);
+    run('customer', installationId, '--email', 'it@example.go.th', '--facility-code', 'ea1109300');
+    expect(run('list')).toMatch(/โรงพยาบาลตัวอย่าง \(EA1109300\)\t.*คุณสมชาย 081-111-2222 it@example.go.th/);
 
     run('renew', installationId, '--plan', 'lifetime');
     const first = /HRL-\d{4}-0001/.exec(run('history', installationId))?.[0] ?? '';
@@ -111,7 +111,8 @@ describe('token key', () => {
     expect(lines[1]).toMatch(/0001.*ยกเลิกแล้ว/);
 
     const csv = run('export');
-    expect(csv.startsWith('\uFEFFเลขที่ key,หน่วยงาน')).toBe(true);
+    expect(csv.startsWith('\uFEFFเลขที่ key,หน่วยงาน,รหัสสถานบริการ')).toBe(true);
+    expect(csv).toMatch(/โรงพยาบาลตัวอย่าง,EA1109300,/);
     expect(csv).toMatch(/ยกเลิกแล้ว,คุณสมชาย,081-111-2222,it@example.go.th,'=ใบเสร็จ 12/);
 
     expect(() => run('backup', '--to', dir)).toThrow();
