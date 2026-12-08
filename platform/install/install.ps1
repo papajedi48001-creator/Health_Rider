@@ -35,7 +35,7 @@ function DockerQuiet {
 function Compose { & docker compose -p $Project -f compose.install.yaml --env-file $EnvFile @args; if ($LASTEXITCODE -ne 0) { throw "docker compose $($args -join ' ') ไม่สำเร็จ" } }
 
 Say 'ตรวจ Docker Desktop'
-if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Die 'ไม่พบ docker ติดตั้ง Docker Desktop ก่อน (ดู docs\install\README.md)' }
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Die 'ไม่พบ docker ติดตั้ง Docker Desktop ก่อน (ดู install\README.md)' }
 if ((DockerQuiet info) -ne 0) { Die 'เรียก Docker ไม่ได้ เปิด Docker Desktop ให้ขึ้นว่า Engine running ก่อน' }
 
 # The Windows machine GUID stands in for Linux's /etc/machine-id in the license installation ID.

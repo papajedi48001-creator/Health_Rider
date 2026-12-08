@@ -34,7 +34,7 @@ random() {
 }
 
 say "ตรวจ Docker"
-command -v docker >/dev/null || die "ไม่พบ docker ติดตั้ง Docker Engine ก่อน (ดู docs/install/README.md)"
+command -v docker >/dev/null || die "ไม่พบ docker ติดตั้ง Docker Engine ก่อน (ดู install/README.md)"
 docker compose version >/dev/null 2>&1 || die "ไม่พบ docker compose v2 ติดตั้ง docker-compose-plugin ก่อน"
 docker info >/dev/null 2>&1 || die "เรียก Docker ไม่ได้ รันด้วย sudo หรือเพิ่มผู้ใช้เข้ากลุ่ม docker และตรวจว่า dockerd ทำงานอยู่"
 [ -s /etc/machine-id ] || die "ไม่พบ /etc/machine-id (ใช้สร้างรหัสเครื่องสำหรับ license) สร้างด้วย: sudo systemd-machine-id-setup"

@@ -152,11 +152,11 @@ describe('what the license allows', () => {
   });
 });
 
-test('a locked app still answers its version, the lock screen, sign-out and deliveries already made', () => {
-  for (const pathname of ['/api/version', '/api/license', '/api/auth/logout', '/api/rider/sync-events', '/api/rider/attempts/abc/evidence']) {
+test('a locked app still answers its version, the lock screen, sign-out, deliveries already made and the installer download', () => {
+  for (const pathname of ['/api/version', '/api/license', '/api/auth/logout', '/api/rider/sync-events', '/api/rider/attempts/abc/evidence', '/api/download']) {
     expect(openWhileLockedPath(pathname)).toBe(true);
   }
-  for (const pathname of ['/api/auth/login', '/api/admin/license', '/api/reports/delivery', '/api/pharmacy/candidates']) {
+  for (const pathname of ['/api/auth/login', '/api/admin/license', '/api/reports/delivery', '/api/pharmacy/candidates', '/api/admin/download']) {
     expect(openWhileLockedPath(pathname)).toBe(false);
   }
 });
