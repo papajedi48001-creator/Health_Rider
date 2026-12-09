@@ -145,7 +145,7 @@ export function issue(files, { name, installationId, plan, start, maxRiders, max
   const licensee = details.facilityCode ? { name: name.trim(), code: details.facilityCode } : { name: name.trim() };
   const entry = record(files, ledger, {
     v: 1, product: 'health-rider', keyId: nextKeyId(ledger), licensee, installationId: id, plan,
-    issuedAt: bangkokToday(), expiresAt: endFor(plan, from),
+    issuedAt: bangkokToday(), startsAt: from, expiresAt: endFor(plan, from),
     maxRiders: parseLimit(maxRiders, 'จำนวนไรเดอร์'), maxDeliveriesPerMonth: parseLimit(maxDeliveries, 'งานส่งต่อเดือน'),
   });
   if (Object.values(details).some(Boolean)) setCustomer(files, id, details);
@@ -165,10 +165,54 @@ export function renew(files, installationId, { plan, maxRiders, maxDeliveries } 
   const licensee = code ? { name: last.licensee.name, code } : { name: last.licensee.name };
   return record(files, ledger, {
     v: 1, product: 'health-rider', keyId: nextKeyId(ledger), licensee, installationId: last.installationId, plan: nextPlan,
-    issuedAt: bangkokToday(), expiresAt: endFor(nextPlan, start),
+    issuedAt: bangkokToday(), startsAt: start, expiresAt: endFor(nextPlan, start),
     maxRiders: maxRiders === undefined ? last.maxRiders : parseLimit(maxRiders, 'จำนวนไรเดอร์'),
     maxDeliveriesPerMonth: maxDeliveries === undefined ? last.maxDeliveriesPerMonth : parseLimit(maxDeliveries, 'งานส่งต่อเดือน'),
   });
+}
+
+// The first day a key counts from. Keys issued before startsAt was recorded are worked back from their end.
+export function startOf(entry) {
+  if (entry.startsAt) return entry.startsAt;
+  if (!entry.expiresAt) return entry.issuedAt;
+  return addMonths(addDays(entry.expiresAt, 1), entry.plan === 'monthly' ? -1 : -12);
+}
+
+// Fixes a key issued with the wrong plan, limits, name or start: the key and every key issued for the machine
+// after it (renewals run on from its end, so they are wrong too) are replaced by one new key. The replaced keys
+// are marked revoked; if any of them already reached the hospital, add the printed line to revoked.ts.
+export function correct(files, keyId, { name, plan, start, maxRiders, maxDeliveries } = {}) {
+  const ledger = readLedger(files);
+  const target = ledger.find((entry) => entry.keyId === keyId);
+  if (!target) fail(`ไม่พบ key ${keyId}`);
+  if (target.revoked) fail(`key ${keyId} ถูกยกเลิกแล้ว แก้ไขได้เฉพาะ key ที่ใช้งานอยู่`);
+  const nextPlan = plan || target.plan;
+  if (!plans[nextPlan]) fail('ประเภทต้องเป็น monthly, yearly หรือ lifetime');
+  const from = start || startOf(target);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) fail('วันเริ่มต้องเป็นรูปแบบ YYYY-MM-DD');
+  const position = ledger.indexOf(target);
+  const replaced = ledger.filter((entry, index) => index >= position && entry.installationId === target.installationId && !entry.revoked);
+  const code = readJson(files.contacts, {})[target.installationId]?.facilityCode;
+  const licenseeName = name?.trim() || target.licensee.name;
+  const licensee = code ? { name: licenseeName, code } : { name: licenseeName };
+  const keepOr = (value, fallback, label) => (value === undefined ? fallback : parseLimit(value, label));
+  const body = {
+    v: 1, product: 'health-rider', keyId: nextKeyId(ledger), licensee, installationId: target.installationId, plan: nextPlan,
+    issuedAt: bangkokToday(), startsAt: from, expiresAt: endFor(nextPlan, from),
+    maxRiders: keepOr(maxRiders, target.maxRiders, 'จำนวนไรเดอร์'),
+    maxDeliveriesPerMonth: keepOr(maxDeliveries, target.maxDeliveriesPerMonth, 'งานส่งต่อเดือน'),
+  };
+  for (const entry of replaced) {
+    entry.revoked = true;
+    entry.replacedBy = body.keyId;
+  }
+  const entry = record(files, ledger, body);
+  const revoked = ledger.filter((item) => item.revoked).map((item) => item.keyId);
+  return {
+    ...entry,
+    replaced: replaced.map((item) => item.keyId),
+    line: `export const revokedKeyIds: readonly string[] = ${JSON.stringify(revoked).replaceAll('"', "'").replaceAll(',', ', ')};`,
+  };
 }
 
 export function revoke(files, keyId) {
@@ -187,14 +231,14 @@ export function customers(files) {
   for (const entry of readLedger(files)) if (!entry.revoked) latest.set(entry.installationId, entry);
   const contacts = readJson(files.contacts, {});
   return [...latest.values()]
-    .map((entry) => ({ ...entry, ...contacts[entry.installationId], daysLeft: entry.expiresAt ? daysUntil(entry.expiresAt) : null }))
+    .map((entry) => ({ ...entry, ...contacts[entry.installationId], startsAt: startOf(entry), daysLeft: entry.expiresAt ? daysUntil(entry.expiresAt) : null }))
     .sort((left, right) => (left.daysLeft ?? Infinity) - (right.daysLeft ?? Infinity));
 }
 
 // Every key a machine was given, revoked ones included, newest first.
 export function history(files, installationId) {
   const id = String(installationId ?? '').trim().toUpperCase();
-  const rows = readLedger(files).filter((entry) => entry.installationId === id).reverse();
+  const rows = readLedger(files).filter((entry) => entry.installationId === id).map((entry) => ({ ...entry, startsAt: startOf(entry) })).reverse();
   if (rows.length === 0) fail(`ไม่พบเครื่อง ${id} ในสมุดรายชื่อ`);
   return rows;
 }
@@ -291,20 +335,38 @@ dialog{border:0;border-radius:14px;padding:20px;max-width:760px;width:calc(100% 
 <label class="full">หมายเหตุ<textarea name="note" rows="2"></textarea></label><button>บันทึกข้อมูลติดต่อ</button></form>
 <h2 style="margin-top:18px">ประวัติ key ของเครื่องนี้</h2><table><thead><tr><th>เลขที่ key</th><th>ประเภท</th><th>ออกเมื่อ</th><th>ใช้ได้ถึง</th><th>ไรเดอร์</th><th>สถานะ</th><th></th></tr></thead><tbody id="historyRows"></tbody></table>
 <p style="text-align:right;margin:14px 0 0"><button class="secondary" id="closeDetail">ปิด</button></p></dialog>
+<dialog id="fix"><h2 id="fixTitle">แก้ไข key</h2><p class="muted" id="fixNote"></p><form id="fixForm"><input type="hidden" name="keyId">
+<label>ชื่อหน่วยงาน<input name="name" required></label><label>ประเภท<select name="plan"><option value="monthly">รายเดือน</option><option value="yearly">รายปี</option><option value="lifetime">ตลอดชีพ</option></select></label>
+<label>เริ่มวันที่<input name="start" type="date" required></label><label>ไรเดอร์สูงสุด (ว่าง = ไม่จำกัด)<input name="maxRiders" type="number" min="1"></label>
+<label>งานส่งต่อเดือน (ว่าง = ไม่จำกัด)<input name="maxDeliveries" type="number" min="1"></label>
+<p class="full" id="fixEnd"></p><button>ออก key ใหม่แทน</button><button type="button" class="secondary" id="closeFix">ยกเลิก</button></form></dialog>
 <script>
-const csrf=${JSON.stringify(csrf)};const plans=${JSON.stringify(plans)};let last='';let all=[];
+const csrf=${JSON.stringify(csrf)};const plans=${JSON.stringify(plans)};let last='';let all=[];let history=[];
 const esc=(v)=>String(v??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 async function call(url,body){const r=await fetch(url,{method:body?'POST':'GET',headers:{'content-type':'application/json','x-csrf':csrf},body:body?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok)throw new Error(j.message);return j;}
 function show(entry){last=entry.token;document.getElementById('result').textContent=entry.keyId+' · '+entry.licensee.name+' · '+plans[entry.plan]+' · ใช้ได้ถึง '+(entry.expiresAt??'ตลอดชีพ')+'\\n\\n'+entry.token;document.getElementById('copy').hidden=false;}
 function contactCell(r){return [r.contact,r.phone,r.email].filter(Boolean).map(esc).join('<br>')||'<span class="muted">-</span>';}
 function render(){const q=document.getElementById('search').value.trim().toLowerCase();const rows=all.filter((r)=>!q||[r.licensee.name,r.facilityCode,r.installationId,r.keyId,r.contact,r.phone,r.email,r.note].some((v)=>String(v??'').toLowerCase().includes(q)));
-document.getElementById('rows').innerHTML=rows.map((r)=>'<tr><td>'+esc(r.licensee.name)+(r.facilityCode?'<div class="muted">รหัส '+esc(r.facilityCode)+'</div>':'')+(r.note?'<div class="muted">'+esc(r.note)+'</div>':'')+'</td><td>'+contactCell(r)+'</td><td><code>'+esc(r.installationId)+'</code></td><td><code>'+esc(r.keyId)+'</code></td><td>'+esc(plans[r.plan])+'</td><td>'+esc(r.expiresAt??'ตลอดชีพ')+'</td><td class="'+(r.daysLeft!==null&&r.daysLeft<0?'over':r.daysLeft!==null&&r.daysLeft<=30?'soon':'')+'">'+(r.daysLeft===null?'-':esc(r.daysLeft)+' วัน')+'</td><td>'+esc(r.maxRiders??'ไม่จำกัด')+'</td><td class="actions"><button class="secondary" data-detail="'+esc(r.installationId)+'">ข้อมูลและประวัติ</button><button class="secondary" data-renew="'+esc(r.installationId)+'">ต่ออายุ</button><button class="secondary" data-token="'+esc(r.token)+'">คัดลอก key</button><button class="danger" data-revoke="'+esc(r.keyId)+'">ยกเลิก</button></td></tr>').join('')||'<tr><td colspan="9">'+(all.length?'ไม่พบตามที่ค้นหา':'ยังไม่มีลูกค้า')+'</td></tr>';}
+document.getElementById('rows').innerHTML=rows.map((r)=>'<tr><td>'+esc(r.licensee.name)+(r.facilityCode?'<div class="muted">รหัส '+esc(r.facilityCode)+'</div>':'')+(r.note?'<div class="muted">'+esc(r.note)+'</div>':'')+'</td><td>'+contactCell(r)+'</td><td><code>'+esc(r.installationId)+'</code></td><td><code>'+esc(r.keyId)+'</code></td><td>'+esc(plans[r.plan])+'</td><td>'+esc(r.expiresAt??'ตลอดชีพ')+'</td><td class="'+(r.daysLeft!==null&&r.daysLeft<0?'over':r.daysLeft!==null&&r.daysLeft<=30?'soon':'')+'">'+(r.daysLeft===null?'-':esc(r.daysLeft)+' วัน')+'</td><td>'+esc(r.maxRiders??'ไม่จำกัด')+'</td><td class="actions"><button class="secondary" data-detail="'+esc(r.installationId)+'">ข้อมูลและประวัติ</button><button class="secondary" data-renew="'+esc(r.installationId)+'">ต่ออายุ</button><button class="secondary" data-fix="'+esc(r.keyId)+'">แก้ไข</button><button class="secondary" data-token="'+esc(r.token)+'">คัดลอก key</button><button class="danger" data-revoke="'+esc(r.keyId)+'">ยกเลิก</button></td></tr>').join('')||'<tr><td colspan="9">'+(all.length?'ไม่พบตามที่ค้นหา':'ยังไม่มีลูกค้า')+'</td></tr>';}
 async function load(){const {rows,backup}=await call('/api/customers');all=rows;render();
 const b=document.getElementById('backupState');b.className=backup.due?'warn':'';b.innerHTML=backup.lastBackupAt?(backup.due?'ไม่ได้สำรองมา '+esc(backup.days)+' วันแล้ว ควรสำรองตอนนี้':'<span class="ok">สำรองล่าสุด '+esc(backup.days)+' วันก่อน</span>')+'<div class="muted">'+esc(new Date(backup.lastBackupAt).toLocaleString('th-TH'))+' ที่ '+esc(backup.lastBackupTo)+'</div>':'ยังไม่เคยสำรองด้วยเครื่องมือนี้ ถ้า private key หาย จะออกหรือต่อ key ให้ลูกค้าเดิมไม่ได้';}
 async function openDetail(id){const r=all.find((x)=>x.installationId===id)??{};const {rows}=await call('/api/history?installationId='+encodeURIComponent(id));
 document.getElementById('detailTitle').textContent=(r.licensee?.name??rows[0].licensee.name)+' · '+id;const f=document.getElementById('contactForm');f.installationId.value=id;for(const k of ['facilityCode','contact','phone','email','note'])f[k].value=r[k]??'';
-document.getElementById('historyRows').innerHTML=rows.map((h)=>'<tr class="'+(h.revoked?'revoked':'')+'"><td><code>'+esc(h.keyId)+'</code></td><td>'+esc(plans[h.plan])+'</td><td>'+esc(h.issuedAt)+'</td><td>'+esc(h.expiresAt??'ตลอดชีพ')+'</td><td>'+esc(h.maxRiders??'ไม่จำกัด')+'</td><td>'+(h.revoked?'ยกเลิกแล้ว':'ใช้งาน')+'</td><td><button class="secondary" data-token="'+esc(h.token)+'">คัดลอก key</button></td></tr>').join('');
+document.getElementById('historyRows').innerHTML=rows.map((h)=>'<tr class="'+(h.revoked?'revoked':'')+'"><td><code>'+esc(h.keyId)+'</code></td><td>'+esc(plans[h.plan])+'</td><td>'+esc(h.issuedAt)+'</td><td>'+esc(h.expiresAt??'ตลอดชีพ')+'</td><td>'+esc(h.maxRiders??'ไม่จำกัด')+'</td><td>'+(h.revoked?'ยกเลิกแล้ว':'ใช้งาน')+'</td><td class="actions"><button class="secondary" data-token="'+esc(h.token)+'">คัดลอก key</button>'+(h.revoked?'':'<button class="secondary" data-fix="'+esc(h.keyId)+'">แก้ไข</button>')+'</td></tr>').join('');history=rows;
 document.getElementById('detail').showModal();}
+function addMonthsJs(d,m){const v=new Date(d+'T00:00:00Z');const day=v.getUTCDate();v.setUTCDate(1);v.setUTCMonth(v.getUTCMonth()+m);const last=new Date(Date.UTC(v.getUTCFullYear(),v.getUTCMonth()+1,0)).getUTCDate();v.setUTCDate(Math.min(day,last));return v.toISOString().slice(0,10);}
+function endJs(plan,start){if(!start||plan==='lifetime')return 'ตลอดชีพ';const e=new Date(addMonthsJs(start,plan==='monthly'?1:12)+'T00:00:00Z');e.setUTCDate(e.getUTCDate()-1);return e.toISOString().slice(0,10);}
+function fixEnd(){const f=document.getElementById('fixForm');document.getElementById('fixEnd').textContent='key ใหม่ใช้ได้ถึง: '+endJs(f.plan.value,f.start.value);}
+async function openFix(keyId){let rows=history.some((h)=>h.keyId===keyId)?history:[];if(!rows.length){const r=all.find((x)=>x.keyId===keyId);rows=(await call('/api/history?installationId='+encodeURIComponent(r.installationId))).rows;}
+const k=rows.find((h)=>h.keyId===keyId);const later=rows.filter((h)=>!h.revoked&&h.keyId>=keyId).map((h)=>h.keyId).sort();
+const f=document.getElementById('fixForm');f.keyId.value=keyId;f.name.value=k.licensee.name;f.plan.value=k.plan;f.start.value=k.startsAt;f.maxRiders.value=k.maxRiders??'';f.maxDeliveries.value=k.maxDeliveriesPerMonth??'';
+document.getElementById('fixTitle').textContent='แก้ไข key '+keyId+' · '+k.installationId;
+document.getElementById('fixNote').textContent='ระบบจะออก key ใหม่แทน '+later.join(', ')+(later.length>1?' (key ที่ต่ออายุต่อจาก key นี้ถูกแทนที่ด้วย เพราะนับวันต่อจาก key ที่ผิด)':'')+' แล้วส่ง key ใหม่ให้หน่วยงานวางในหน้า License แทน key เดิม';
+fixEnd();document.getElementById('detail').close();document.getElementById('fix').showModal();}
+document.getElementById('fixForm').addEventListener('input',fixEnd);
+document.getElementById('closeFix').addEventListener('click',()=>document.getElementById('fix').close());
+document.getElementById('fixForm').addEventListener('submit',async(e)=>{e.preventDefault();try{const r=await call('/api/correct',Object.fromEntries(new FormData(e.target)));document.getElementById('fix').close();show(r);
+alert('ออก key '+r.keyId+' แทน '+r.replaced.join(', ')+' แล้ว\\n\\nถ้าส่ง key เดิมให้หน่วยงานไปแล้ว ให้ใส่บรรทัดนี้ใน platform/src/license/revoked.ts แล้วออกเวอร์ชันใหม่\\n\\n'+r.line);await load();}catch(err){alert(err.message);}});
 document.getElementById('search').addEventListener('input',render);
 document.getElementById('csv').addEventListener('click',async()=>{const r=await fetch('/api/export.csv',{headers:{'x-csrf':csrf}});if(!r.ok)return alert('ดาวน์โหลดไม่สำเร็จ');const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='health-rider-licenses-'+new Date().toISOString().slice(0,10)+'.csv';a.click();URL.revokeObjectURL(a.href);});
 document.getElementById('backup').addEventListener('submit',async(e)=>{e.preventDefault();try{const r=await call('/api/backup',Object.fromEntries(new FormData(e.target)));alert('สำรองแล้วที่\\n'+r.folder+'\\n\\n'+r.files.join(', '));await load();}catch(err){alert(err.message);}});
@@ -312,10 +374,11 @@ document.getElementById('issue').addEventListener('submit',async(e)=>{e.preventD
 document.getElementById('contactForm').addEventListener('submit',async(e)=>{e.preventDefault();try{await call('/api/customer',Object.fromEntries(new FormData(e.target)));document.getElementById('detail').close();await load();}catch(err){alert(err.message);}});
 document.getElementById('closeDetail').addEventListener('click',()=>document.getElementById('detail').close());
 document.getElementById('copy').addEventListener('click',()=>navigator.clipboard.writeText(last));
-document.getElementById('historyRows').addEventListener('click',(e)=>{const b=e.target.closest('button[data-token]');if(b)navigator.clipboard.writeText(b.dataset.token);});
+document.getElementById('historyRows').addEventListener('click',async(e)=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.token)return navigator.clipboard.writeText(b.dataset.token);if(b.dataset.fix){try{await openFix(b.dataset.fix);}catch(err){alert(err.message);}}});
 document.getElementById('rows').addEventListener('click',async(e)=>{const b=e.target.closest('button');if(!b)return;try{
 if(b.dataset.token)return navigator.clipboard.writeText(b.dataset.token);
 if(b.dataset.detail)return await openDetail(b.dataset.detail);
+if(b.dataset.fix){history=[];return await openFix(b.dataset.fix);}
 if(b.dataset.renew){const plan=prompt('ต่ออายุเป็นประเภทใด (monthly, yearly, lifetime) เว้นว่าง = ประเภทเดิม','');if(plan===null)return;show(await call('/api/renew',{installationId:b.dataset.renew,plan:plan||undefined}));}
 if(b.dataset.revoke){if(!confirm('ยกเลิก key '+b.dataset.revoke+' ?'))return;const r=await call('/api/revoke',{keyId:b.dataset.revoke});alert('ยกเลิกแล้ว ใส่บรรทัดนี้ใน platform/src/license/revoked.ts แล้วออกเวอร์ชันใหม่\\n\\n'+r.line);}
 await load();}catch(err){alert(err.message);}});
@@ -347,6 +410,9 @@ function serve(files, port) {
       if (request.method === 'POST' && url.pathname === '/api/issue') return send(200, issue(files, body));
       if (request.method === 'POST' && url.pathname === '/api/renew') return send(200, renew(files, body.installationId, { plan: body.plan }));
       if (request.method === 'POST' && url.pathname === '/api/revoke') return send(200, revoke(files, body.keyId));
+      if (request.method === 'POST' && url.pathname === '/api/correct') {
+        return send(200, correct(files, body.keyId, { name: body.name, plan: body.plan, start: body.start, maxRiders: body.maxRiders ?? '', maxDeliveries: body.maxDeliveries ?? '' }));
+      }
       if (request.method === 'POST' && url.pathname === '/api/customer') return send(200, setCustomer(files, body.installationId, body));
       if (request.method === 'POST' && url.pathname === '/api/backup') return send(200, backup(files, body.to));
       return send(404, { message: 'ไม่พบ' });
@@ -365,6 +431,8 @@ const usage = `ใช้งาน: node license-tool/hr-license.mjs <คำส�
          [--start YYYY-MM-DD] [--max-riders 30] [--max-deliveries 500]
          [--facility-code EA1109300] [--contact "ชื่อผู้ติดต่อ"] [--phone 08x-xxx-xxxx] [--email a@b.c] [--note "..."]
   renew  <รหัสเครื่อง> [--plan ...] [--max-riders ...] [--max-deliveries ...]
+  correct <เลขที่ key> [--plan ...] [--start YYYY-MM-DD] [--name ...] [--max-riders ...] [--max-deliveries ...]
+         แก้ key ที่ออกผิด: ออก key ใหม่แทน key นี้และ key ที่ต่ออายุต่อจากมัน (ค่าที่ไม่ระบุใช้ค่าเดิม)
   revoke <เลขที่ key>
   list                           แสดงลูกค้าเรียงตามวันหมดอายุ
   customer <รหัสเครื่อง> [--facility-code ...] [--contact ...] [--phone ...] [--email ...] [--note ...]   แก้ข้อมูลติดต่อ
@@ -398,6 +466,12 @@ function main() {
   if (command === 'serve') return serve(files, Number(values.port ?? 4800));
   if (command === 'issue') return printKey(issue(files, { name: values.name, installationId: values.installation, plan: values.plan, start: values.start, ...limits, ...contact }));
   if (command === 'renew') return argument ? printKey(renew(files, argument, { plan: values.plan, ...limits })) : fail('ระบุรหัสเครื่อง');
+  if (command === 'correct') {
+    if (!argument) fail('ระบุเลขที่ key ที่ออกผิด');
+    const fixed = correct(files, argument, { name: values.name, plan: values.plan, start: values.start, ...limits });
+    console.log(`แทนที่ ${fixed.replaced.join(', ')} แล้ว ถ้าส่ง key เดิมให้ลูกค้าไปแล้ว ให้ใส่บรรทัดนี้ใน platform/src/license/revoked.ts แล้วออกเวอร์ชันใหม่:\n${fixed.line}`);
+    return printKey(fixed);
+  }
   if (command === 'revoke') {
     if (!argument) fail('ระบุเลขที่ key');
     const { keyId, line } = revoke(files, argument);

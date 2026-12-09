@@ -89,6 +89,29 @@ describe('token key', () => {
     expect(run('list')).toMatch(/ตลอดชีพ/);
   });
 
+  test('a key issued with the wrong plan is replaced, together with the renewal that ran on from it', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'hr-license-'));
+    const tool = path.resolve(__dirname, '../../../license-tool/hr-license.mjs');
+    const run = (...args: string[]) => execFileSync(process.execPath, [tool, ...args, '--dir', dir], { encoding: 'utf8' });
+    run('keygen');
+    const key = readFileSync(path.join(dir, 'public-key.txt'), 'utf8').trim();
+    run('issue', '--name', 'โรงพยาบาลตัวอย่าง', '--installation', installationId, '--plan', 'yearly', '--start', '2026-12-09');
+    expect(run('renew', installationId, '--plan', 'monthly')).toMatch(/2028-01-08/);
+
+    // Keys from before startsAt was recorded still know their first day.
+    const ledgerFile = path.join(dir, 'ledger.json');
+    writeFileSync(ledgerFile, JSON.stringify(JSON.parse(readFileSync(ledgerFile, 'utf8')).map(({ startsAt: _startsAt, ...entry }: { startsAt?: string }) => entry)));
+
+    const [first, second, third] = ['0001', '0002', '0003'].map((count) => `HRL-${Number(bangkokYear()) + 543}-${count}`);
+    const fixed = run('correct', first!, '--plan', 'monthly');
+    expect(fixed).toContain(`แทนที่ ${first}, ${second}`);
+    expect(fixed).toContain(`revokedKeyIds: readonly string[] = ['${first}', '${second}']`);
+    const replacement = parseTokenKey(fixed.trim().split('\n').at(-1) ?? '', { ...expect_, publicKeyBase64: key }).license;
+    expect(replacement).toMatchObject({ keyId: third, plan: 'monthly', expiresAt: '2027-01-08' });
+    expect(run('list')).toContain(`${third}\tโรงพยาบาลตัวอย่าง\t${installationId}\tรายเดือน\t2027-01-08`);
+    expect(() => run('correct', first!)).toThrow();
+  });
+
   test('the vendor tool keeps each customer\'s contact, history, a CSV for Excel and a dated backup', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'hr-license-'));
     const elsewhere = mkdtempSync(path.join(tmpdir(), 'hr-backup-'));
@@ -126,6 +149,11 @@ describe('token key', () => {
     expect(run('list')).not.toMatch(/สำรอง/);
   });
 });
+
+// The vendor tool numbers keys by the Buddhist year in Bangkok.
+function bangkokYear() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric' }).format(new Date());
+}
 
 describe('what the license allows', () => {
   test('without a compiled-in key there are no checks', () => {
