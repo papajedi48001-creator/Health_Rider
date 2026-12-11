@@ -130,6 +130,28 @@ LimitRequestBody 5242880
 - Cookie ของระบบผูกกับ path `/health-rider` จึงไม่ปนกับระบบอื่นในโดเมนเดียวกัน
 - ทดสอบ: เปิด `https://waritch-hosp.moph.go.th/health-rider` ต้องเด้งไปหน้าเข้าสู่ระบบ และรูปมาสคอตต้องแสดง
 
+### 4.1 ความปลอดภัยของโดเมนและ Cloudflare
+
+ผลตรวจรอบ 11 ธ.ค. 2026 พบว่าแอปปลอดภัยดี แต่ค่าของ nginx และ Cloudflare ทำให้การป้องกันบางส่วนไม่ได้ผล ตั้งให้ครบทุกข้อ:
+
+**nginx**
+
+- พอร์ต 80 แยกเป็น server ของตัวเองที่ `return 301 https://$host$request_uri;` อย่าให้ server block เดียวฟังทั้ง 80 และ 443
+- `set_real_ip_from` ต้องครบทุกช่วงในรายการข้างบน ถ้ามีแค่บางช่วง ผู้ใช้ส่วนใหญ่จะถูกนับเป็น IP ของ Cloudflare และโดนจำกัดการเดารหัสผ่านร่วมกัน
+- ใส่ `add_header Strict-Transport-Security "max-age=31536000" always;`
+- บล็อก `location ^~ /health-rider/_next/image { return 404; }` แอปไม่ได้ใช้ Image Optimization ของ Next.js
+- path อื่นบนโดเมนเดียวกันที่เปิด `autoindex` (เช่น `/HOSxP_Update`) ต้องจำกัดด้วย `allow <วง LAN>; deny all;`
+- `client_max_body_size` ระดับ server อย่าตั้งใหญ่เกินจำเป็น (ของ Health Rider คือ 5m ใน location)
+
+**Cloudflare (Dashboard ของโดเมน)**
+
+- SSL/TLS → Overview: โหมด **Full (strict)**
+- SSL/TLS → Edge Certificates: เปิด **Always Use HTTPS** และ **HSTS** (max-age 6 เดือนขึ้นไป)
+- Security → WAF → Custom rules: บล็อก `http.request.uri.path contains "/health-rider/_next/image"`
+- Security → WAF → Rate limiting rules: path `/health-rider/api/auth/login`, `/health-rider/api/auth/register`, `/health-rider/api/download` method POST ไม่เกิน 20 ครั้งต่อนาทีต่อ IP แล้ว Block 10 นาที
+- กันการเข้าเครื่องตรงโดยข้าม Cloudflare: ให้ firewall ของเครื่องรับพอร์ต 80/443 จากอินเทอร์เน็ตเฉพาะช่วง IP ของ Cloudflare (และวง LAN) หรือเปิด **Authenticated Origin Pulls** แล้วตั้ง `ssl_client_certificate` + `ssl_verify_client on;` ใน nginx หรือเปลี่ยนไปใช้ Cloudflare Tunnel
+- ระบบอื่นบนโดเมนเดียวกัน (WordPress, PHP) ใช้ origin เดียวกับ Health Rider ถ้าระบบนั้นถูกเจาะ จะสั่งงาน Health Rider แทนผู้ใช้ที่ล็อกอินอยู่ได้ ควรปิดระบบที่ไม่ใช้แล้ว หรือย้าย Health Rider ไป subdomain ของตัวเอง
+
 ## 5. บัญชีแรกและก่อนเปิดใช้จริง
 
 1. สร้างบัญชีชุดแรกด้วย seed (ครั้งเดียว):
