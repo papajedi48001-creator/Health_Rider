@@ -69,9 +69,9 @@ export async function GET(request: NextRequest) {
           ...summary.byHealthCenter.map((row, index) => [index + 1, row.name, row.hospcode, row.deliveries, ...summary.groups.map((group) => row.byGroup[group.group] ?? 0), baht(row.totalSatang), row.unpriced]),
           ['', 'รวม', '', summary.totals.deliveries, ...summary.groups.map((group) => summary.totals.byGroup[group.group] ?? 0), baht(summary.totals.totalSatang), summary.totals.unpriced],
           [],
-          ['รพ.สต.', 'ลำดับ', 'ชื่อผู้ใช้บริการ', 'วันที่สร้างออเดอร์', 'เลขที่การจัดส่ง', 'เลขออเดอร์ (VN)', 'HN', 'บริการขนส่ง', 'ราคาวางบิล (บาท)', 'ประเภทสิทธิ', 'กลุ่มสิทธิ', 'วันที่ส่งสำเร็จ'],
+          ['รพ.สต.', 'ลำดับ', 'ชื่อผู้ใช้บริการ', 'วันที่สร้างออเดอร์', 'เวลาสร้างออเดอร์', 'เลขที่การจัดส่ง', 'เลขออเดอร์ (VN)', 'HN', 'บริการขนส่ง', 'ราคาวางบิล (บาท)', 'ประเภทสิทธิ', 'กลุ่มสิทธิ', 'วันที่ส่งสำเร็จ'],
           ...summary.byHealthCenter.flatMap((row) => row.lines.map((line, index) => [
-            row.name, index + 1, line.patientName, line.orderedAt, line.deliveryCode, line.visitNumber, line.hn, line.rider, baht(line.rateSatang), line.insurance, insuranceGroupLabels[line.insuranceGroup], line.deliveredAt,
+            row.name, index + 1, line.patientName, line.orderedDate, line.orderedTime, line.deliveryCode, line.visitNumber, line.hn, line.rider, baht(line.rateSatang), line.insurance, insuranceGroupLabels[line.insuranceGroup], line.deliveredAt,
           ])),
         ],
       ));

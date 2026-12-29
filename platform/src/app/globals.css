@@ -1308,8 +1308,9 @@ body:has(.fb-fab-rider) .scroll-jump { bottom: calc(64px + 32px + 64px + env(saf
 /* Names, riders and rights wrap so the detail table stays inside the sheet; dates and codes keep to one line. */
 .print-sheet table { display: table; overflow: visible; table-layout: auto; }
 .sheet-lines th { white-space: normal; }
+.sheet-lines th:nth-child(3) { white-space: nowrap; }
 .sheet-lines td { font-size: 0.9rem; overflow-wrap: break-word; }
-.sheet-lines td:nth-child(-n+1), .sheet-lines td:nth-child(n+3):nth-child(-n+6), .sheet-lines td:nth-child(8) { white-space: nowrap; overflow-wrap: normal; }
+.sheet-lines td:nth-child(-n+1), .sheet-lines td:nth-child(n+3):nth-child(-n+7), .sheet-lines td:nth-child(9) { white-space: nowrap; overflow-wrap: normal; }
 .print-sheet { overflow-x: auto; }
 .sheet-lines code { font-size: 0.88rem; }
 .sheet-signatures { display: flex; justify-content: space-around; flex-wrap: wrap; gap: 16px; margin: 48px 0 8px; }
