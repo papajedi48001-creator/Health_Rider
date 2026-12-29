@@ -342,7 +342,8 @@ export function summarizeDistrict(attempts: DistrictInput) {
   type Line = ReturnType<typeof lineOf>;
   const lineOf = (attempt: (typeof delivered)[number]) => ({
     patientName: attempt.deliveryRequest.patientName,
-    orderedAt: thaiDateTime(attempt.deliveryRequest.createdAt),
+    orderedDate: thaiDateTime(attempt.deliveryRequest.createdAt).slice(0, 10),
+    orderedTime: thaiDateTime(attempt.deliveryRequest.createdAt).slice(11),
     deliveredAt: thaiDateTime(attempt.deliveredAt),
     deliveryCode: shortCode(attempt.id),
     visitNumber: attempt.deliveryRequest.hosVisitNumber,

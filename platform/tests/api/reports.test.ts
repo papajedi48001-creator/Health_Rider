@@ -148,14 +148,14 @@ test('the district report bills each health centre and lists every delivered job
   expect(body.totals).toMatchObject({ deliveries: 2, totalSatang: 7500, unpriced: 0 });
   expect(body.byHealthCenter.map((row: { name: string; hospcode: string | null; deliveries: number; totalSatang: number }) => [row.name, row.hospcode, row.deliveries, row.totalSatang]))
     .toEqual([['รพ.สต.ปลาโหล', '03813', 1, 4000], ['ไม่ระบุ รพ.สต.', null, 1, 3500]]);
-  expect(body.byHealthCenter[0].lines[0]).toMatchObject({ patientName: 'ไพสาร บูระพา', orderedAt: '02/10/2569 09:47:19', deliveryCode: '0AAAA1', visitNumber: 'VN-600072296', hn: '600072296', rider: 'ไรเดอร์หนึ่ง', insurance: 'UC ในเขต' });
+  expect(body.byHealthCenter[0].lines[0]).toMatchObject({ patientName: 'ไพสาร บูระพา', orderedDate: '02/10/2569', orderedTime: '09:47:19', deliveryCode: '0AAAA1', visitNumber: 'VN-600072296', hn: '600072296', rider: 'ไรเดอร์หนึ่ง', insurance: 'UC ในเขต' });
 
   attemptFindMany.mockResolvedValueOnce([
     { id: 'ATTEMPT0AAAA1', deliveredAt: new Date('2026-10-02T05:00:00Z'), rider, deliveryRequest: request('ไพสาร บูระพา', '600072296', { name: 'รพ.สต.ปลาโหล', hospcode: '03813' }, 4000) },
   ]);
   const csv = await (await GET(get('/api/reports/district?from=2026-10-01&to=2026-10-31&format=csv'))).text();
   expect(csv).toContain('1,รพ.สต.ปลาโหล,03813,1,1,40.00,0');
-  expect(csv).toContain('รพ.สต.ปลาโหล,1,ไพสาร บูระพา,02/10/2569 09:47:19,0AAAA1,VN-600072296,600072296,ไรเดอร์หนึ่ง,40.00,UC ในเขต,UC บัตรทอง');
+  expect(csv).toContain('รพ.สต.ปลาโหล,1,ไพสาร บูระพา,02/10/2569,09:47:19,0AAAA1,VN-600072296,600072296,ไรเดอร์หนึ่ง,40.00,UC ในเขต,UC บัตรทอง');
 });
 
 test('a zone admin has not tied to a รพ.สต. takes the one HOSxP maps its village to, with the hospcode from settings', async () => {

@@ -7,7 +7,7 @@ import type { InsuranceGroup } from '@/domain/delivery/insurance-right';
 import { useBrand } from '@/brand/brand-context';
 
 type Line = {
-  patientName: string; orderedAt: string; deliveredAt: string; deliveryCode: string; visitNumber: string | null; hn: string;
+  patientName: string; orderedDate: string; orderedTime: string; deliveredAt: string; deliveryCode: string; visitNumber: string | null; hn: string;
   rider: string | null; rateSatang: number | null; insurance: string; insuranceGroup: InsuranceGroup;
 };
 type Centre = { name: string; hospcode: string | null; deliveries: number; totalSatang: number; unpriced: number; byGroup: Partial<Record<InsuranceGroup, number>>; lines: Line[] };
@@ -101,7 +101,7 @@ export function DistrictReport() {
                 <table className="sheet-lines">
                   <thead>
                     <tr>
-                      <th className="num">ลำดับ</th><th>ชื่อผู้ใช้บริการ</th><th>วันที่สร้างออเดอร์</th><th>เลขที่การจัดส่ง</th><th>เลขออเดอร์</th>
+                      <th className="num">ลำดับ</th><th>ชื่อผู้ใช้บริการ</th><th>วันที่สร้างออเดอร์</th><th>เวลา</th><th>เลขที่การจัดส่ง</th><th>เลขออเดอร์</th>
                       <th>HN</th><th>บริการขนส่ง</th><th className="num">ราคาวางบิล</th><th>ประเภทสิทธิ</th>
                     </tr>
                   </thead>
@@ -110,7 +110,8 @@ export function DistrictReport() {
                       <tr key={`${line.deliveryCode}-${index}`}>
                         <td className="num">{index + 1}</td>
                         <td>{line.patientName}</td>
-                        <td>{line.orderedAt}</td>
+                        <td>{line.orderedDate}</td>
+                        <td>{line.orderedTime}</td>
                         <td><code>{line.deliveryCode}</code></td>
                         <td>{line.visitNumber ?? '-'}</td>
                         <td>{line.hn}</td>
@@ -121,7 +122,7 @@ export function DistrictReport() {
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr><th /><th colSpan={6}>รวม {row.name}</th><th className="num">{baht(row.totalSatang)}</th><th /></tr>
+                    <tr><th /><th colSpan={7}>รวม {row.name}</th><th className="num">{baht(row.totalSatang)}</th><th /></tr>
                   </tfoot>
                 </table>
               </section>
